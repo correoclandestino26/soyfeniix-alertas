@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SoyFeniix — Bits</title>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}canvas{width:100%;height:100%;display:block}body.preview{background:#101218}#controls{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:8px;font:14px system-ui}input,button{background:#212833;color:white;border:1px solid #647a87;border-radius:5px;padding:10px}input{width:150px}body:not(.preview) #controls{display:none}</style>
+<canvas id="c"></canvas><div id="controls"><input id="name" value="SoyFeniix" maxlength="40"><input id="amount" type="number" min="1" value="500"><button id="play">Probar Bits</button></div>
+<script>
+'use strict';
+const q=new URLSearchParams(location.search), preview=!q.has('overlay');document.body.classList.toggle('preview',preview);
+const c=document.getElementById('c'),g=c.getContext('2d'),W=1100,H=560,D=7.2;
+let start=-1,who='',amount=0,raf=0,ac=null,voices=[],queue=[];
+const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},ease=x=>1-Math.pow(1-clamp(x),3);
+function resize(){const d=Math.min(devicePixelRatio||1,2);c.width=Math.round(innerWidth*d);c.height=Math.round(innerHeight*d)}window.addEventListener('resize',resize);resize();
+function audio(){if(q.has('mute'))return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const token=start;ac.resume().then(()=>{if(start!==token)return;const base=ac.currentTime+.025;function tone(f,to,at,len,vol,type='sine'){const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,base+at);o.frequency.exponentialRampToValueAtTime(to,base+at+len);a.gain.setValueAtTime(.0001,base+at);a.gain.exponentialRampToValueAtTime(vol,base+at+.015);a.gain.exponentialRampToValueAtTime(.0001,base+at+len);o.connect(a).connect(ac.destination);o.start(base+at);o.stop(base+at+len+.02);voices.push(o);o.onended=()=>{voices=voices.filter(v=>v!==o)}}tone(130,42,0,.38,.12,'triangle');[440,660,880,1320].forEach((f,i)=>tone(f,f*1.02,.28+i*.095,.28,.035,'sine'));tone(940,160,.75,.35,.055,'triangle');[523,784,1047].forEach((f,i)=>tone(f,f,1.02+i*.09,.7,.032));tone(720,110,6.35,.48,.05,'triangle')}).catch(()=>{})}catch(e){console.warn('Bits audio',e)}}
+function poly(points,fill,stroke,width=1){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}}
+function text(s,x,y,size,color,weight=700,max=650){g.font=weight+' '+size+'px system-ui,sans-serif';while(g.measureText(s).width>max&&size>12){size--;g.font=weight+' '+size+'px system-ui,sans-serif'}g.fillStyle=color;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
+function shard(x,y,r,a,alpha){g.save();g.translate(x,y);g.rotate(a);g.globalAlpha*=alpha;poly([[0,-r],[r*.52,-r*.15],[r*.24,r*.82],[-r*.4,r*.35]],'#116176','#9df5ff',1.1);poly([[0,-r],[r*.52,-r*.15],[0,r*.15]],'#a8f7ff');poly([[0,-r],[0,r*.15],[-r*.4,r*.35]],'#227fa0');g.restore()}
+function frame(now){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);if(start<0)return;const t=(now-start)/1000;if(t>=D){start=-1;drain();return}raf=requestAnimationFrame(frame);const s=Math.min(c.width/W,c.height/H);g.setTransform(s,0,0,s,(c.width-W*s)/2,(c.height-H*s)/2);const out=1-smooth((t-6.15)/.95),intro=ease(t/.55);g.globalAlpha=out;
+const cx=550,cy=260,burst=ease((t-.65)/1.05),show=smooth((t-.9)/.65);
+g.save();g.globalAlpha*=intro;let glow=g.createRadialGradient(cx,cy,12,cx,cy,250);glow.addColorStop(0,'rgba(53,225,255,.18)');glow.addColorStop(1,'rgba(53,225,255,0)');g.fillStyle=glow;g.fillRect(cx-250,cy-250,500,500);g.restore();
+for(let i=0;i<18;i++){const a=i*2.399963,rad=(45+burst*(100+(i*37)%155))*(1-.72*smooth((t-6.15)/.95));const x=cx+Math.cos(a)*rad*1.55,y=cy+Math.sin(a)*rad*.74;shard(x,y,8+(i*7)%17,a+t*.18,burst*(.55+.35*Math.sin(i+t*2)**2))}
+g.save();g.globalAlpha*=intro*(1-show);shard(cx,cy,65+Math.sin(t*6)*5,t*.7,1);g.restore();
+g.save();g.globalAlpha*=show;const panel=[[272,169],[812,169],[846,203],[846,315],[812,349],[272,349],[238,315],[238,203]];poly(panel,'rgba(8,22,31,.94)','#3a9ab1',1.5);g.shadowColor='#48dfff';g.shadowBlur=15;poly([[238,203],[272,169],[350,169]],null,'#a9faff',3);poly([[734,349],[812,349],[846,315]],null,'#a9faff',3);g.shadowBlur=0;
+text(who,cx,201,27,'#d9faff',600,525);text(new Intl.NumberFormat('es').format(amount),cx,262,84,'#f1fcff',800,540);text(amount===1?'BIT':'BITS',cx,321,21,'#e7c983',800);g.restore();
+g.save();g.globalAlpha*=show; text('GRACIAS POR TU APOYO',cx,389,16,'#d6e7ed',600);g.restore();}
+function play(name,n){n=Number(n);if(!Number.isSafeInteger(n)||n<1)return false;queue.push({name:String(name||'Anónimo').slice(0,40),n});drain();return true}
+function drain(){if(start>=0||!queue.length)return;const a=queue.shift();who=a.name;amount=a.n;start=performance.now();audio();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}
+document.getElementById('play').onclick=()=>play(document.getElementById('name').value,document.getElementById('amount').value);
+window.playBits=play;window.addEventListener('message',e=>{if(e.source!==window.parent)return;const a=e.data;if(a&&a.type==='bits')play(a.name,a.amount)});
+if(q.has('autoplay'))play(q.get('name'),q.get('amount')||500);
+</script></html>

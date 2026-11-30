@@ -395,17 +395,17 @@ async function activateAlertAudio(event){
  if(!event.isTrusted||muted||primingAudio)return;
  if(start>=0){audioGate.textContent='Activar audio al terminar';return;}
  primingAudio=true;
- const mediaList=[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack];
+ const mediaList=[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack,bitsMusic,bitsNotification];
  const results=await Promise.all(mediaList.map(async media=>{
   if(primedAlertMedia.has(media))return true;
-  const volume=media.volume,time=media.currentTime;
+  const volume=media.volume,time=media.currentTime,loop=media.loop;
   try{
-   media.volume=0;media.muted=false;
+   media.volume=0;media.muted=false;media.loop=false;
    await media.play();
    primedAlertMedia.add(media);
    return true;
   }catch(error){console.warn('[SoyFeniix activation]',error.name,error.message);return false;}
-  finally{media.pause();media.volume=volume;try{media.currentTime=time;}catch(_){}}
+  finally{media.pause();media.volume=volume;media.loop=loop;try{media.currentTime=time;}catch(_){}}
  }));
  primingAudio=false;
  audioGate.style.display=results.every(Boolean)?'none':'block';
@@ -451,6 +451,9 @@ const bitsCanvas=document.createElement('canvas');
 bitsCanvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none;background:transparent';
 root.appendChild(bitsCanvas);
 const bitsFont=document.createElement('link');bitsFont.rel='stylesheet';bitsFont.href='https://fonts.googleapis.com/css2?family=Anton&display=swap';document.head.appendChild(bitsFont);
+const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-san-andreas-1-2.mp3');
+bitsMusic.preload='auto';bitsMusic.volume=.12;
+const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.08;
 const bitsV13=(function(canvas,isMuted,onFinish){
 
 'use strict';
@@ -460,11 +463,9 @@ const brandAvatar=new Image();brandAvatar.src='data:image/webp;base64,UklGRprHAA
 let start=-1,who='',amount=0,raf=0,ac=null,voices=[],queue=[];
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},ease=x=>1-Math.pow(1-clamp(x),3);
 function resize(){const d=Math.min(devicePixelRatio||1,2);c.width=Math.round(innerWidth*d);c.height=Math.round(innerHeight*d)}window.addEventListener('resize',resize);resize();
-const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-san-andreas-1-2.mp3');
-bitsMusic.preload='auto';bitsMusic.volume=.12;
-const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.08;
-function stopBitsMusic(){bitsMusic.pause();bitsMusic.currentTime=0;bitsNotification.pause();bitsNotification.currentTime=0}
-function audio(){stopBitsMusic();if(q.has('mute'))return;bitsMusic.volume=.12;bitsNotification.volume=.08;bitsNotification.play().catch(e=>console.warn('Bits notification:',e));bitsMusic.play().catch(e=>console.warn('Bits music:',e))}
+
+function stopBitsMusic(){blockedAlertAudio.delete(bitsMusic);blockedAlertAudio.delete(bitsNotification);bitsMusic.pause();bitsMusic.currentTime=0;bitsNotification.pause();bitsNotification.currentTime=0}
+function audio(){stopBitsMusic();if(q.has('mute'))return;bitsMusic.volume=.12;bitsNotification.volume=.08;playAlertAudio(bitsNotification,'Bits notification');playAlertAudio(bitsMusic,'Bits music')}
 function fadeBitsMusic(t){bitsMusic.volume=q.has('mute')?0:.12*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.08*Math.min(1,Math.max(0,(D-t)/.5))}
 
 function poly(points,fill,stroke,width=1){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}}
@@ -544,7 +545,7 @@ let fontWaiting=false;function drain(){if(start>=0||!queue.length)return;if(docu
 
 return play;
 })(bitsCanvas,()=>muted,()=>{start=-1;testButtons.forEach(btn=>btn.disabled=false);drainAlerts()});
-function play(name,type='follow',amount=null){if(type==='bits'){if(start>=0)return;const n=Number(amount);if(!Number.isSafeInteger(n)||n<1)return;start=performance.now();alertType='bits';testButtons.forEach(btn=>btn.disabled=true);bitsV13(name,n);return;}bitAmount=amount!==null&&amount!==''&&Number.isSafeInteger(Number(amount))&&Number(amount)>0?Number(amount):null;alertType=Object.prototype.hasOwnProperty.call(alertLabels,type)?type:'follow';blockedAlertAudio.clear();textBurnTiles=null;username=String(name||Q.get('name')||who.value||'NuevoSeguidor').slice(0,40);start=performance.now();testButtons.forEach(btn=>btn.disabled=true);if(alertType==='sub'){startSub();}else if(alertType==='raid'){startRaid();}else{sound();requestLegacyFrame();}}window.playFollow=play;b.onclick=()=>play(who.value);document.querySelector('#playSub').onclick=()=>{if(subArtReady())play(who.value,'sub');else if(!subArt.complete)subArt.addEventListener('load',()=>{if(start<0)play(who.value,'sub')},{once:true});};document.querySelector('#playBits').onclick=()=>play(who.value,'bits',30);document.querySelector('#playRaid').onclick=()=>play(who.value,'raid',20);let m=document.querySelector('#mute');function muteLabel(){m.textContent='Sonido: '+(muted?'no':'sí')}m.onclick=()=>{muted=!muted;[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack].forEach(media=>media.muted=muted);if(muted)blockedAlertAudio.clear();muteLabel()};muteLabel();const eventQueue=window.__soyFeniixPending||[];window.__soyFeniixPending=eventQueue;let widgetBusy=false;
+function play(name,type='follow',amount=null){if(type==='bits'){if(start>=0)return;blockedAlertAudio.clear();const n=Number(amount);if(!Number.isSafeInteger(n)||n<1)return;start=performance.now();alertType='bits';testButtons.forEach(btn=>btn.disabled=true);bitsV13(name,n);return;}bitAmount=amount!==null&&amount!==''&&Number.isSafeInteger(Number(amount))&&Number(amount)>0?Number(amount):null;alertType=Object.prototype.hasOwnProperty.call(alertLabels,type)?type:'follow';blockedAlertAudio.clear();textBurnTiles=null;username=String(name||Q.get('name')||who.value||'NuevoSeguidor').slice(0,40);start=performance.now();testButtons.forEach(btn=>btn.disabled=true);if(alertType==='sub'){startSub();}else if(alertType==='raid'){startRaid();}else{sound();requestLegacyFrame();}}window.playFollow=play;b.onclick=()=>play(who.value);document.querySelector('#playSub').onclick=()=>{if(subArtReady())play(who.value,'sub');else if(!subArt.complete)subArt.addEventListener('load',()=>{if(start<0)play(who.value,'sub')},{once:true});};document.querySelector('#playBits').onclick=()=>play(who.value,'bits',30);document.querySelector('#playRaid').onclick=()=>play(who.value,'raid',20);let m=document.querySelector('#mute');function muteLabel(){m.textContent='Sonido: '+(muted?'no':'sí')}m.onclick=()=>{muted=!muted;[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack].forEach(media=>media.muted=muted);if(muted)blockedAlertAudio.clear();muteLabel()};muteLabel();const eventQueue=window.__soyFeniixPending||[];window.__soyFeniixPending=eventQueue;let widgetBusy=false;
 function drainAlerts(){if(primingAudio||widgetBusy||!ready||start>=0||!eventQueue.length)return;if(eventQueue[0].type==='sub'&&!subArt.complete)return;const a=eventQueue.shift();widgetBusy=true;play(a.name,a.type,a.amount);setTimeout(()=>{backgroundMusic.pause();phoenixAudio.pause();followAudio.pause();widgetBusy=false;drainAlerts();},11000);}
 setInterval(drainAlerts,100);drainAlerts();
 })();

@@ -387,7 +387,11 @@ const isObsBrowser=!!window.obsstudio || /OBS(?:\/|\b)|OBSBrowser/i.test(navigat
 const audioGate=document.createElement('button');
 audioGate.id='soyfeniix-audio-gate';
 audioGate.type='button';audioGate.textContent='Activar audio';
-audioGate.style.cssText='position:fixed;top:12px;right:12px;left:auto;transform:none;z-index:2147483647;padding:14px 24px;border:2px solid white;border-radius:8px;background:#20232b;color:white;font:bold 18px system-ui;cursor:pointer;display:block;pointer-events:auto';
+audioGate.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483647;padding:14px 24px;border:2px solid white;border-radius:8px;background:#20232b;color:white;font:bold 18px system-ui;cursor:pointer;display:block;pointer-events:auto';
+// Only reposition in a confirmed editor embedding; standalone preview retains its original position.
+let inEditor=false;
+try{inEditor=window.parent!==window&&/\/(?:overlay|overlays)\/(?:editor|edit)(?:\/|$)|\/dashboard\/overlays(?:\/|$)|\/overlay-editor(?:\/|$)/i.test(new URL(document.referrer).pathname)}catch(_){}
+if(inEditor){Object.assign(audioGate.style,{top:'12px',right:'12px',left:'auto',transform:'none'});}
 if(!isObsBrowser)root.appendChild(audioGate);
 const primedAlertMedia=new WeakSet();
 let primingAudio=false;

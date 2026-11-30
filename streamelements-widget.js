@@ -462,9 +462,10 @@ const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x
 function resize(){const d=Math.min(devicePixelRatio||1,2);c.width=Math.round(innerWidth*d);c.height=Math.round(innerHeight*d)}window.addEventListener('resize',resize);resize();
 const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-san-andreas-1.mp3');
 bitsMusic.preload='auto';bitsMusic.volume=.10;
-function stopBitsMusic(){bitsMusic.pause();bitsMusic.currentTime=0}
-function audio(){stopBitsMusic();if(q.has('mute'))return;bitsMusic.volume=.10;bitsMusic.play().catch(e=>console.warn('Bits music:',e))}
-function fadeBitsMusic(t){bitsMusic.volume=q.has('mute')?0:.10*Math.min(1,Math.max(0,(D-t)/1.1))}
+const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.07;
+function stopBitsMusic(){bitsMusic.pause();bitsMusic.currentTime=0;bitsNotification.pause();bitsNotification.currentTime=0}
+function audio(){stopBitsMusic();if(q.has('mute'))return;bitsMusic.volume=.10;bitsNotification.volume=.07;bitsNotification.play().catch(e=>console.warn('Bits notification:',e));bitsMusic.play().catch(e=>console.warn('Bits music:',e))}
+function fadeBitsMusic(t){bitsMusic.volume=q.has('mute')?0:.10*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.07*Math.min(1,Math.max(0,(D-t)/.5))}
 
 function poly(points,fill,stroke,width=1){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}}
 function text(s,x,y,size,color,weight=700,max=650){g.font=weight+' '+size+'px system-ui,sans-serif';while(g.measureText(s).width>max&&size>12){size--;g.font=weight+' '+size+'px system-ui,sans-serif'}g.fillStyle=color;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}

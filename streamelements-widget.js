@@ -457,7 +457,7 @@ root.appendChild(bitsCanvas);
 const bitsFont=document.createElement('link');bitsFont.rel='stylesheet';bitsFont.href='https://fonts.googleapis.com/css2?family=Anton&display=swap';document.head.appendChild(bitsFont);
 const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-san-andreas-1-2.mp3');
 bitsMusic.preload='auto';bitsMusic.volume=.12;
-const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.08;
+const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.10;
 const bitsElectric=new Audio(followAudio.src);bitsElectric.preload='auto';bitsElectric.volume=.12;
 const bitsV26=(function(canvas,isMuted,onFinish){
 'use strict';
@@ -482,7 +482,7 @@ function prepareElectricAudio(){
 }
 function stopElectric(){blockedAlertAudio.delete(bitsElectric);electricWanted=false;if(electricSource){try{electricSource.stop()}catch(e){}electricSource.disconnect();electricSource=null}bitsElectric.pause();bitsElectric.currentTime=0;bitsElectricStarted=false}
 function stopBitsMusic(){stopElectric();blockedAlertAudio.delete(bitsMusic);blockedAlertAudio.delete(bitsNotification);bitsMusic.pause();bitsMusic.currentTime=0;bitsNotification.pause();bitsNotification.currentTime=0}
-function audio(){stopBitsMusic();if(q.has('mute'))return;prepareElectricAudio();bitsMusic.volume=.12;bitsNotification.volume=.08;playAlertAudio(bitsNotification,'Bits notification');playAlertAudio(bitsMusic,'Bits music')}
+function audio(){stopBitsMusic();if(q.has('mute'))return;prepareElectricAudio();bitsMusic.volume=.12;bitsNotification.volume=.10;playAlertAudio(bitsNotification,'Bits notification');playAlertAudio(bitsMusic,'Bits music')}
 function fadeBitsMusic(t){
  const visible=electricOpacity(t)>.005&&!q.has('mute');
  if(visible){
@@ -494,7 +494,7 @@ function fadeBitsMusic(t){
    if(bitsElectric.currentTime>=Math.min(3.25,bitsElectric.duration||3.25))bitsElectric.currentTime=0;
   }
  }else if(electricWanted||bitsElectricStarted)stopElectric();
- bitsMusic.volume=q.has('mute')?0:.12*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.08*Math.min(1,Math.max(0,(D-t)/.5))
+ bitsMusic.volume=q.has('mute')?0:.12*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.10*Math.min(1,Math.max(0,(D-t)/.5))
 }
 
 function poly(points,fill,stroke,width=1,ctx=g){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}}

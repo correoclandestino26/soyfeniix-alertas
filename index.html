@@ -212,7 +212,7 @@ function startSub(){
 
 /* FOLLOW — front avatar / cinematic street edition */
 let framePending=false;
-const followDuration=8.3;
+const followDuration=10.9;
 let newFollowElectric=null,followToneContext=null,followToneNodes=[];
 let followGeometry=null,followStartWaiting=false;
 // Read the alpha mask once and trace its real exterior, including hair, arms and shoes.
@@ -305,9 +305,9 @@ function followType(str,x,y,size,max,kind,t){
 const followBurnW=228,followBurnH=130,followBurnScale=2,followBurnX=-40,followBurnY=-78;
 let followBurn=null;
 const followBurnSeeds=[
- [350,1,1.72,32],[ -4,149,2.05,31],[358,145,2.25,29],
- [24,-8,2.75,25],[157,155,2.85,25],[241,0,3.0,24],
- [379,72,3.15,25],[213,108,4.0,18],[100,64,4.65,13]
+ [350,1,1.92,9],[ -4,149,2.30,9],[358,145,2.55,9],
+ [24,-8,3.15,7],[157,155,3.35,7],[241,0,3.55,7],
+ [379,72,3.85,7],[213,108,5.15,4],[100,64,7.65,18]
 ];
 function followBurnInside(x,y,points){
  let inside=false;
@@ -330,7 +330,13 @@ function followBurnField(){
    at=Math.min(at,t+Math.hypot(dx*.88,dy)/speed);
   }
   const rough=.24*Math.sin(x*.119+y*.073)+.16*Math.sin(x*.27-y*.19)+.095*Math.sin(x*.62+y*.47)+.07*Math.cos(x*.93-y*.77);
-  arrival[k]=at+rough;
+  // Smoulder at the perimeter first; a separate accelerated front takes the remaining plate after the reading hold.
+  const early=at+rough;
+  const final=7.65+Math.min(Math.hypot((x-38)*.86,y-70),Math.hypot((x-214)*.86,y-103),Math.hypot((x-365)*.86,y-38))/92+rough*.32;
+  // Preserve the entire possible username and title glyph areas for six seconds after their reveal.
+  const protectedName=x>=22&&x<=355&&y>=35&&y<=99;
+  const protectedTitle=x>=19&&x<=204&&y>=-15&&y<=24;
+  arrival[k]=protectedName||protectedTitle?Math.max(7.72,final):Math.min(early,final);
  }
  return {arrival,material};
 }
@@ -356,9 +362,9 @@ function followBurnStep(f,t){
    const diffuse=(a[y*w+Math.max(0,x-1)]+a[y*w+Math.min(w-1,x+1)])*.5;
    const flicker=.62+.38*(.5+.5*Math.sin(x*.49+y*.32+t*12+1.4*Math.sin(x*.23-t*6)));
    // A front is hot just before consumption and briefly afterwards; consumed material stops feeding it.
-   const source=mat[k]&&age>-.25&&age<.55?Math.exp(-Math.pow((age-.02)/.25,2))*flicker*.97:0;
+   const source=mat[k]&&age>-.25&&age<.55?Math.exp(-Math.pow((age-.02)/.25,2))*flicker*.75:0;
    const fade=Math.min(1,x/4,(w-1-x)/4,y/4);
-   b[k]=Math.max(source,Math.max(0,adv*.91+diffuse*.09-.035))*fade;
+   b[k]=Math.max(source,Math.max(0,adv*.90+diffuse*.10-.045))*fade;
   }
  }
  f.a=b;f.b=a;
@@ -371,10 +377,10 @@ function followBurnPixels(f,t,cut,char,fire){
   // Irregular transparent holes physically remove the original panel and text.
   const erased=clamp((age-.02)/.19);
   cut[i]=cut[i+1]=cut[i+2]=0;cut[i+3]=Math.round(erased*255);
-  const coal=clamp((age+.65)/.52),rim=Math.exp(-Math.pow((age+.045)/.105,2));
+  const coal=clamp((age+.42)/.34),rim=Math.exp(-Math.pow((age+.045)/.105,2));
   char[i]=Math.round(16+239*rim);char[i+1]=Math.round(9+117*rim);char[i+2]=Math.round(7+22*rim);
-  char[i+3]=Math.round(255*Math.max(coal*.96,rim));
-  const hot=clamp((heat-.15)/.75),alpha=clamp((heat-.035)*1.65);
+  char[i+3]=Math.round(255*Math.max(coal*.90,rim*.88));
+  const hot=clamp((heat-.15)/.75),alpha=clamp((heat-.04)*1.52);
   fire[i]=Math.round(155+100*clamp(hot*3));fire[i+1]=Math.round(20+231*Math.pow(hot,.9));fire[i+2]=Math.round(3+215*Math.pow(hot,2.8));fire[i+3]=Math.round(255*alpha);
  }
 }
@@ -391,6 +397,27 @@ function followBurnEmbers(f,x,y,t){
   const py=y+followBurnY+Math.floor(k/followBurnW)*2-age*(20+r(i*7+924)*59)-age*age*12;
   const alpha=Math.sin(Math.PI*u)*(.55+.45*r(i*7+925)),size=(.65+1.25*r(i*7+926))*(1-u*.6);
   g.save();g.globalAlpha*=alpha;g.shadowColor='#ff6c23';g.shadowBlur=3;g.fillStyle=u<.35?'#ffe6a3':u<.7?'#ff922e':'#aa3820';g.fillRect(px,py,size,size*.74);g.restore();
+ }
+ g.restore();
+}
+
+function followBurnAsh(f,x,y,t){
+ // Actual consumed material becomes irregular, cool grey flakes. No new decorative shapes remain.
+ if(t<7.5)return;
+ g.save();
+ for(let i=0;i<520;i++){
+  const k=Math.floor(r(3711+i*19)*f.arrival.length);
+  if(!f.material[k])continue;
+  const born=Math.max(7.65,f.arrival[k]+.13)+r(i*19+3741)*.14,age=t-born;
+  const life=.75+r(i*19+3751)*1.04;
+  if(age<0||age>life)continue;
+  const u=age/life,px=x+followBurnX+(k%followBurnW)*2+(r(i*19+3761)-.5)*age*63+Math.sin(age*5+i)*age*7;
+  const py=y+followBurnY+Math.floor(k/followBurnW)*2-age*(11+r(i*19+3771)*42)+age*age*17;
+  const size=(.65+2.1*r(i*19+3781))*(1-u*.43);
+  const grey=Math.round(91+95*r(i*19+3791));
+  g.save();g.globalAlpha*=smooth(age/.08)*(1-smooth((u-.4)/.6))*.85;g.translate(px,py);g.rotate(i*2.4+age*(1+r(i*19+3801)*3));
+  g.fillStyle='rgb('+grey+','+(grey-3)+','+(grey-7)+')';
+  g.beginPath();g.moveTo(-size,-size*.3);g.lineTo(-size*.4,-size*.8);g.lineTo(size*.8,-size*.45);g.lineTo(size,size*.22);g.lineTo(size*.15,size*.66);g.lineTo(-size*.7,size*.4);g.closePath();g.fill();g.restore();
  }
  g.restore();
 }
@@ -411,13 +438,14 @@ function followBurnRender(x,y,t,drawPlate){
   }
   layer.ctx.save();layer.ctx.globalCompositeOperation='source-atop';layer.ctx.drawImage(f.char.c,0,0,w*2,h*2);
   layer.ctx.globalCompositeOperation='destination-out';layer.ctx.drawImage(f.cut.c,0,0,w*2,h*2);layer.ctx.restore();
-  g.save();g.globalAlpha*=.86;g.imageSmoothingEnabled=true;g.drawImage(f.flame.c,x+followBurnX,y+followBurnY,w*2,h*2);g.restore();
+  g.save();g.globalAlpha*=.73;g.imageSmoothingEnabled=true;g.drawImage(f.flame.c,x+followBurnX,y+followBurnY,w*2,h*2);g.restore();
  }
  g.drawImage(layer.c,x+followBurnX,y+followBurnY);
  if(t>1.15){
   // A lighter foreground pass joins the flame to the actual scorched edges.
-  g.save();g.globalAlpha*=.65;g.drawImage(f.flame.c,x+followBurnX,y+followBurnY,w*2,h*2);g.restore();
+  g.save();g.globalAlpha*=.48;g.drawImage(f.flame.c,x+followBurnX,y+followBurnY,w*2,h*2);g.restore();
   followBurnEmbers(f,x,y,t);
+  followBurnAsh(f,x,y,t);
  }
  f.last=t;
 }
@@ -455,7 +483,7 @@ function followPlaque(t,exit){
  g.restore();
 }
 function followComposition(t){
- const entry=ease((t-.12)/.92),exit=1-smooth((t-7.0)/1.08),breath=Math.sin(t*2.1)*1.5;
+ const entry=ease((t-.12)/.92),exit=1-smooth((t-9.55)/1.15),breath=Math.sin(t*2.1)*1.5;
  const intro=smooth(t/.4),geo=followGeometry,shift=(1-entry)*-32;
  // Plate sits behind the character so the two elements form a single composition.
  followPlaque(t,exit);

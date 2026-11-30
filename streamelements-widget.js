@@ -497,7 +497,7 @@ function fadeBitsMusic(t){
  bitsMusic.volume=q.has('mute')?0:.12*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.08*Math.min(1,Math.max(0,(D-t)/.5))
 }
 
-function poly(points,fill,stroke,width=1){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}}
+function poly(points,fill,stroke,width=1,ctx=g){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}}
 function text(s,x,y,size,color,weight=700,max=650){g.font=weight+' '+size+'px system-ui,sans-serif';while(g.measureText(s).width>max&&size>12){size--;g.font=weight+' '+size+'px system-ui,sans-serif'}g.fillStyle=color;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
 
 const portrait=document.createElement('canvas'),pg=portrait.getContext('2d');portrait.width=420;portrait.height=460;
@@ -511,8 +511,27 @@ const N=8,verts=[],faces=[];
 for(const [radius,z,offset] of [[.56,.38,Math.PI/8],[1,0,0],[.96,-.065,0]])for(let i=0;i<N;i++){let a=i*2*Math.PI/N+offset;verts.push([radius*Math.cos(a),radius*Math.sin(a),z])}
 verts.push([0,0,-.94]);faces.push([0,1,2,3,4,5,6,7]);
 for(let i=0;i<N;i++){let j=(i+1)%N;faces.push([i,8+i,8+j],[i,j,8+j],[8+i,16+i,16+j,8+j],[16+i,24,16+j]);}
+// All 60 stones use the identical cut, orientation and opacity in each frame.
+// Rasterize that exact mesh once at the output pixel scale, then composite it.
+const diamondSprite=document.createElement('canvas'),diamondCtx=diamondSprite.getContext('2d');
+let diamondKey='',diamondScale=1,diamondCenter=0;
 function diamond(x,y,r,angle,tilt,alpha,index){
  if(r<.3||alpha<=0)return;
+ const scale=Math.min(c.width/W,c.height/H);
+ if(!(scale>0))return;
+ const key=[r,angle,tilt,alpha,index,scale].join('|');
+ if(key!==diamondKey){
+  const half=Math.ceil(14*scale*2.5+24),size=half*2;
+  if(diamondSprite.width!==size||diamondSprite.height!==size){diamondSprite.width=size;diamondSprite.height=size}
+  const ctx=diamondCtx;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,size,size);
+  ctx.setTransform(scale,0,0,scale,half,half);
+  drawDiamond(ctx,0,0,r,angle,tilt,alpha,index);
+  diamondKey=key;diamondScale=scale;diamondCenter=half;
+ }
+ const half=diamondCenter/diamondScale;
+ g.drawImage(diamondSprite,x-half,y-half,half*2,half*2);
+}
+function drawDiamond(g,x,y,r,angle,tilt,alpha,index){
  const ca=Math.cos(angle),sa=Math.sin(angle),ct=Math.cos(tilt),st=Math.sin(tilt);
  const p=verts.map(([x,y,z])=>{let u=x*ca-z*sa,v=x*sa+z*ca;return [u,y*ct-v*st,y*st+v*ct]});
  const pr=p.map(([x,y,z])=>{let k=3.8/(3.8-z);return [x*r*k,-y*r*k]});
@@ -521,7 +540,7 @@ function diamond(x,y,r,angle,tilt,alpha,index){
  const palette=['#060505','#201418','#8f310e','#f26c24','#38282a','#fcfafa','#f4aa6d','#30232a'];
  for(const {f,z} of sorted){let points=f.map(i=>pr[i]);let area=0;for(let i=0;i<points.length;i++){let j=(i+1)%points.length;area+=points[i][0]*points[j][1]-points[j][0]*points[i][1]}if(Math.abs(area)<.1)continue;
  let j=Math.floor((Math.sin(z*5+angle*2+f[0]*1.9)+1)*3.49);
- let gr=g.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,palette[(j+index)%8]);gr.addColorStop(.55,palette[(j+3)%8]);gr.addColorStop(1,palette[(j+5)%8]);poly(points,gr,'rgba(244,170,109,.35)',.48);
+ let gr=g.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,palette[(j+index)%8]);gr.addColorStop(.55,palette[(j+3)%8]);gr.addColorStop(1,palette[(j+5)%8]);poly(points,gr,'rgba(244,170,109,.35)',.48,g);
  }g.restore();
 }
 function spark(x,y,r,a){if(a<=0)return;g.save();g.translate(x,y);g.globalAlpha*=a;g.shadowColor='#f26c24';g.shadowBlur=10;poly([[0,-r],[r*.12,-r*.12],[r*.65,0],[r*.12,r*.12],[0,r],[-r*.12,r*.12],[-r*.65,0],[-r*.12,-r*.12]],'#fcfafa');g.restore()}
@@ -591,6 +610,10 @@ function getElectricContour(){
  electricContour={path,distances,length};return electricContour;
 }
 function electricPoint(c,d){d=((d%c.length)+c.length)%c.length;let lo=0,hi=c.path.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(c.distances[mid]<=d)lo=mid;else hi=mid}const a=c.path[lo],b=c.path[hi%c.path.length],f=(d-c.distances[lo])/Math.max(.0001,c.distances[hi]-c.distances[lo]);return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+// Prepare unchanged tile geometry and alpha contour before the first animation.
+function warmBitsGeometry(){if(brandAvatar.complete&&brandAvatar.naturalWidth){getBitsTiles();getElectricContour()}}
+brandAvatar.addEventListener('load',warmBitsGeometry);warmBitsGeometry();
+const bitsNumberFormat=new Intl.NumberFormat('es');
 function assembledBits(t,cx,cy){
  const tiles=getBitsTiles();if(!tiles.length)return;
  const solid=smooth((t-1.26)/.18)*(1-smooth((t-6.65)/.18));
@@ -672,7 +695,7 @@ function frame(now){
  const title=smooth((t-1.1)/.75)*(1-smooth((t-6.4)/.8));
  const count=smooth((t-1.4)/.65)*(1-smooth((t-6.25)/.82));
  lettering(who,cx,386+22*(1-title),35,590,title,'name',t);
- const value=new Intl.NumberFormat('es').format(amount);
+ const value=bitsNumberFormat.format(amount);
  lettering(value+' '+(amount===1?'BIT':'BITS'),cx,462+40*(1-count),94,750,count,'count',t);
  for(let i=0;i<5;i++){let a=Math.pow(Math.max(0,Math.sin(t*2.8+i*2.5)),14)*count;spark(cx-230+i*115,432+rand(i+15)*55,12,a)}
  g.globalAlpha=1;

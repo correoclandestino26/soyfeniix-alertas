@@ -206,7 +206,7 @@ function frame(now){
  }
  gems.sort((a,b)=>a.z-b.z);
  for(const {i,z,f,x,y} of gems){
-  diamond(x,y,9.5*f,t*1.62,.8,f,0);
+  diamond(x,y,14*f,t*1.62,.8,f,0);
   let flash=Math.pow(Math.max(0,Math.sin(t*3.5+i*2.1)),18);spark(x-1,y-2,5,flash*f*.9);
  }
 }

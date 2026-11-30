@@ -399,7 +399,7 @@ async function activateAlertAudio(event){
  if(!event.isTrusted||muted||primingAudio)return;
  if(start>=0){audioGate.textContent='Activar audio al terminar';return;}
  primingAudio=true;
- const mediaList=[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack,bitsMusic,bitsNotification];
+ const mediaList=[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack,bitsMusic,bitsNotification,bitsElectric];
  const results=await Promise.all(mediaList.map(async media=>{
   if(primedAlertMedia.has(media))return true;
   const volume=media.volume,time=media.currentTime,loop=media.loop;
@@ -458,6 +458,7 @@ const bitsFont=document.createElement('link');bitsFont.rel='stylesheet';bitsFont
 const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-san-andreas-1-2.mp3');
 bitsMusic.preload='auto';bitsMusic.volume=.12;
 const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.08;
+const bitsElectric=new Audio(followAudio.src);bitsElectric.preload='auto';bitsElectric.volume=.14;
 const bitsV13=(function(canvas,isMuted,onFinish){
 
 'use strict';
@@ -468,9 +469,10 @@ let start=-1,who='',amount=0,raf=0,ac=null,voices=[],queue=[];
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},ease=x=>1-Math.pow(1-clamp(x),3);
 function resize(){const d=Math.min(devicePixelRatio||1,2);c.width=Math.round(innerWidth*d);c.height=Math.round(innerHeight*d)}window.addEventListener('resize',resize);resize();
 
-function stopBitsMusic(){blockedAlertAudio.delete(bitsMusic);blockedAlertAudio.delete(bitsNotification);bitsMusic.pause();bitsMusic.currentTime=0;bitsNotification.pause();bitsNotification.currentTime=0}
+let bitsElectricStarted=false;
+function stopBitsMusic(){bitsElectricStarted=false;blockedAlertAudio.delete(bitsElectric);bitsElectric.pause();bitsElectric.currentTime=0;blockedAlertAudio.delete(bitsMusic);blockedAlertAudio.delete(bitsNotification);bitsMusic.pause();bitsMusic.currentTime=0;bitsNotification.pause();bitsNotification.currentTime=0}
 function audio(){stopBitsMusic();if(q.has('mute'))return;bitsMusic.volume=.12;bitsNotification.volume=.08;playAlertAudio(bitsNotification,'Bits notification');playAlertAudio(bitsMusic,'Bits music')}
-function fadeBitsMusic(t){bitsMusic.volume=q.has('mute')?0:.12*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.08*Math.min(1,Math.max(0,(D-t)/.5))}
+function fadeBitsMusic(t){if(t>=1.44&&t<4.94&&!bitsElectricStarted){bitsElectricStarted=true;bitsElectric.currentTime=0;bitsElectric.volume=.14;if(!q.has('mute'))playAlertAudio(bitsElectric,'Bits electricity');}if(t>=4.94||bitsElectric.currentTime>=3.5){bitsElectric.pause();blockedAlertAudio.delete(bitsElectric);}else if(bitsElectricStarted){bitsElectric.volume=q.has('mute')?0:.14*Math.min(1,Math.max(0,(4.94-t)/.30));}bitsMusic.volume=q.has('mute')?0:.12*Math.min(1,Math.max(0,(D-t)/1.1));bitsNotification.volume=q.has('mute')?0:.08*Math.min(1,Math.max(0,(D-t)/.5))}
 
 function poly(points,fill,stroke,width=1){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}}
 function text(s,x,y,size,color,weight=700,max=650){g.font=weight+' '+size+'px system-ui,sans-serif';while(g.measureText(s).width>max&&size>12){size--;g.font=weight+' '+size+'px system-ui,sans-serif'}g.fillStyle=color;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
@@ -519,6 +521,64 @@ function lettering(str,x,y,size,max,alpha,kind,t){
  let xx=-width/2+(width+80)*((t*.48)%1);let shine=g.createLinearGradient(xx-22,0,xx+22,0);shine.addColorStop(0,'transparent');shine.addColorStop(.5,'rgba(255,249,235,.43)');shine.addColorStop(1,'transparent');g.fillStyle=shine;g.fillText(str,0,0);
  g.restore();
 }
+// Bits V17: actual transparent image fragments converge and disperse.
+let bitsTiles=null;
+const bitsElectricLayer=document.createElement('canvas');bitsElectricLayer.width=420;bitsElectricLayer.height=460;
+const beg=bitsElectricLayer.getContext('2d');
+function getBitsTiles(){
+ if(bitsTiles)return bitsTiles;
+ if(!brandAvatar.complete||!brandAvatar.naturalWidth)return [];
+ const pixels=pg.getImageData(0,0,420,460).data,tiles=[],step=8;
+ for(let y=0;y<460;y+=step)for(let x=0;x<420;x+=step){
+  const w=Math.min(step,420-x),h=Math.min(step,460-y);let ink=0;
+  for(let j=0;j<h;j+=2)for(let i=0;i<w;i+=2)ink=Math.max(ink,pixels[((y+j)*420+x+i)*4+3]);
+  if(ink<20)continue;
+  const seed=x*13+y*71,angle=rand(seed+41)*Math.PI*2,angle2=angle+.7+rand(seed+17)*1.8;
+  tiles.push({x,y,w,h,seed,delay:rand(seed+3)*.25,dx:Math.cos(angle)*(110+rand(seed+8)*310),dy:Math.sin(angle)*(80+rand(seed+12)*235),ex:Math.cos(angle2)*(150+rand(seed+19)*300),ey:Math.sin(angle2)*(95+rand(seed+22)*230),rot:(rand(seed+31)-.5)*5});
+ }
+ if(tiles.length)bitsTiles=tiles;return tiles;
+}
+function assembledBits(t,cx,cy){
+ const tiles=getBitsTiles();if(!tiles.length)return;
+ const solid=smooth((t-1.26)/.18)*(1-smooth((t-6.65)/.18));
+ g.save();g.translate(cx,cy);
+ if(solid<.999&&t<8.13){
+  for(const p of tiles){
+   const inbound=t<6.65;
+   const progress=inbound?smooth((t-.10-p.delay)/(1.34-p.delay)):smooth((t-6.65-p.delay)/(1.40-p.delay));
+   const scatter=inbound?1-progress:progress,alpha=(inbound?smooth((t-.035-p.delay*.35)/.22):1-smooth((progress-.65)/.35))*(1-solid);
+   if(alpha<.008)continue;
+   const x=(p.x+p.w/2)*.8-168+(inbound?p.dx:p.ex)*scatter;
+   const y=(p.y+p.h/2)*.8-184+(inbound?p.dy:p.ey)*scatter;
+   const scale=1-.42*scatter,ww=p.w*.8*scale,hh=p.h*.8*scale;
+   g.save();g.translate(x,y);g.rotate(p.rot*scatter);g.globalAlpha=alpha;
+   g.drawImage(portrait,p.x,p.y,p.w,p.h,-ww/2,-hh/2,ww,hh);
+   if(scatter>.12&&p.seed%17===0){g.globalAlpha*=scatter*.65;g.fillStyle=p.seed%2?'#fff0df':'#ff7b30';g.fillRect(-.8,-.8,1.6,1.6)}
+   g.restore();
+  }
+ }
+ if(solid>.001){g.globalAlpha=solid;g.shadowColor='#8f310e';g.shadowBlur=20;g.drawImage(portrait,-168,-184,336,368);g.shadowBlur=0;}
+ g.restore();
+ // Electric discharge only after assembly; gone well before dispersal.
+ const electricAlpha=smooth((t-1.44)/.22)*(1-smooth((t-5.55)/.40));
+ if(electricAlpha>.005){
+  beg.setTransform(1,0,0,1,0,0);beg.clearRect(0,0,420,460);beg.globalCompositeOperation='source-over';beg.lineCap='round';beg.lineJoin='round';
+  const tick=Math.floor(t*15);
+  for(let k=0;k<6;k++){
+   const seed=tick*139+k*207;
+   const p=tiles[Math.floor(rand(seed+1)*tiles.length)],q=tiles[Math.floor(rand(seed+2)*tiles.length)];
+   if(!p||!q)continue;
+   const x=p.x+4,y=p.y+4,xx=q.x+4,yy=q.y+4,dx=xx-x,dy=yy-y,len=Math.hypot(dx,dy)||1;
+   if(len<40||len>315)continue;
+   const n=Math.max(5,Math.ceil(len/13));beg.beginPath();beg.moveTo(x,y);
+   for(let j=1;j<n;j++){const f=j/n,v=(rand(seed+j*19)-.5)*34;beg.lineTo(x+dx*f-dy/len*v,y+dy*f+dx/len*v)}beg.lineTo(xx,yy);
+   beg.globalAlpha=.55+.4*rand(seed+8);beg.shadowColor='#ff711f';beg.shadowBlur=14;beg.strokeStyle='#ff641d';beg.lineWidth=7;beg.stroke();
+   beg.shadowBlur=4;beg.strokeStyle='#ffad69';beg.lineWidth=3;beg.stroke();beg.shadowBlur=0;beg.strokeStyle='#fff9ed';beg.lineWidth=1.25;beg.stroke();
+  }
+  beg.globalAlpha=1;beg.globalCompositeOperation='destination-in';beg.drawImage(portrait,0,0);beg.globalCompositeOperation='source-over';
+  g.save();g.globalAlpha=electricAlpha;g.drawImage(bitsElectricLayer,cx-168,cy-184,336,368);g.restore();
+ }
+}
 function frame(now){
  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);if(start<0)return;let t=(now-start)/1000;fadeBitsMusic(t);if(t>=D){stopBitsMusic();start=-1;c.style.display='none';onFinish();drain();return}raf=requestAnimationFrame(frame);
  const sc=Math.min(c.width/W,c.height/H);g.setTransform(sc,0,0,sc,(c.width-W*sc)/2,(c.height-H*sc)/2);g.globalAlpha=1;
@@ -531,7 +591,7 @@ function frame(now){
  const unfold=smooth((t-.35)/1.23)*(1-smooth((t-6.08)/1.56)),spin=t*.93+1.55*smooth((t-6.1)/1.5);
  function orbit(front){for(let i=0;i<12;i++){let a=spin+i*Math.PI/6,z=Math.sin(a);if((z>0)!==front)continue;let f=smooth((t-.3-i*.035)/.9)*(1-smooth((t-6.2-i*.025)/1.1));let x=cx+Math.cos(a)*222*unfold,y=cy+z*158*unfold;diamond(x,y,(23+9*z)*f,t*1.8+i*.61,.8+.38*Math.sin(t*1.3+i),f,i);let flash=Math.pow(Math.max(0,Math.sin(t*3.5+i*2.1)),18);spark(x-5,y-8,17,flash*f*.9)}}
  orbit(false);
- if(visible>0){g.save();g.translate(ax,ay);g.rotate((1-entry)*.38-exit*.48);let k=.4+.6*entry-.28*exit;g.scale(k,k);g.globalAlpha=visible;g.shadowColor='#8f310e';g.shadowBlur=20;g.drawImage(portrait,-168,-184,336,368);g.restore()}
+ assembledBits(t,cx,cy);
  orbit(true);
  // Radiant particles follow ballistic trajectories, without an opaque backing plate.
  for(let i=0;i<112;i++){let life=(t*.38+rand(i+700))%1,a=rand(i+51)*Math.PI*2;let radius=50+life*280;let x=cx+Math.cos(a)*radius,y=cy+Math.sin(a)*radius*.76;let op=Math.sin(life*Math.PI)*unfold*(.2+burst*.65);if(i%11===0)spark(x,y,5+rand(i)*8,op);else{g.save();g.globalAlpha=op;g.fillStyle=i%3?'#f4eee9':'#f4aa6d';g.beginPath();g.arc(x,y,.7+rand(i)*1.7,0,Math.PI*2);g.fill();g.restore()}}

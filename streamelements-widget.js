@@ -1,4 +1,4 @@
-/* SoyFeniix: direct StreamElements integration. Bits V26 synchronized from bits.html. No nested iframe. */
+/* SoyFeniix: direct StreamElements integration. Bits automatically loads official bits.html; V26 fallback. No nested iframe. */
 (function(){'use strict';
 if(window.__soyFeniixMounted)return;
 const root=document.getElementById('soyfeniix-root');if(!root)throw Error('SoyFeniix: missing mount');
@@ -682,7 +682,51 @@ let fontWaiting=false;function drain(){if(start>=0||!queue.length)return;if(docu
 
 return play;
 })(bitsCanvas,()=>muted,()=>{start=-1;testButtons.forEach(btn=>btn.disabled=false);drainAlerts()});
-function play(name,type='follow',amount=null){if(type==='bits'){if(start>=0)return;blockedAlertAudio.clear();const n=Number(amount);if(!Number.isSafeInteger(n)||n<1)return;start=performance.now();alertType='bits';testButtons.forEach(btn=>btn.disabled=true);bitsV26(name,n);return;}bitAmount=amount!==null&&amount!==''&&Number.isSafeInteger(Number(amount))&&Number(amount)>0?Number(amount):null;alertType=Object.prototype.hasOwnProperty.call(alertLabels,type)?type:'follow';blockedAlertAudio.clear();textBurnTiles=null;username=String(name||Q.get('name')||who.value||'NuevoSeguidor').slice(0,40);start=performance.now();testButtons.forEach(btn=>btn.disabled=true);if(alertType==='sub'){startSub();}else if(alertType==='raid'){startRaid();}else{sound();requestLegacyFrame();}}window.playFollow=play;b.onclick=()=>play(who.value);document.querySelector('#playSub').onclick=()=>{if(subArtReady())play(who.value,'sub');else if(!subArt.complete)subArt.addEventListener('load',()=>{if(start<0)play(who.value,'sub')},{once:true});};document.querySelector('#playBits').onclick=()=>play(who.value,'bits',30);document.querySelector('#playRaid').onclick=()=>play(who.value,'raid',20);let m=document.querySelector('#mute');function muteLabel(){m.textContent='Sonido: '+(muted?'no':'sí')}m.onclick=()=>{muted=!muted;[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack].forEach(media=>media.muted=muted);if(muted)blockedAlertAudio.clear();muteLabel()};muteLabel();const eventQueue=window.__soyFeniixPending||[];window.__soyFeniixPending=eventQueue;let widgetBusy=false;
+/* Bits: reload official source per event, retaining the last working renderer on failure. */
+let officialBitsSource=null, officialBitsPlay=bitsV26;
+function compileOfficialBits(html){
+ const match=html.match(/<script>([\s\S]*?)<\/script>/);
+ if(!match)throw Error('Missing official Bits script');
+ let body=match[1];
+ function change(a,b){if(body.split(a).length!==2)throw Error('Bits integration changed: '+a.slice(0,45));body=body.replace(a,b)}
+ change("const q=new URLSearchParams(location.search), preview=!q.has('overlay');document.body.classList.toggle('preview',preview);","const q={has:key=>key==='mute'&&isMuted()};");
+ change("const c=document.getElementById('c'),g=c.getContext('2d'),W=1100,H=560,D=8.3;","const c=canvas,g=c.getContext('2d'),W=1100,H=560,D=8.3;");
+ const mediaStart=body.indexOf("const bitsMusic=new Audio"),mediaEnd=body.indexOf("\n",body.indexOf("bitsElectric.volume=.12;",mediaStart));
+ if(mediaStart<0||mediaEnd<0)throw Error('Bits audio integration changed');
+ const mediaCode=body.slice(mediaStart,mediaEnd);
+ const mediaSources=['bitsMusic','bitsNotification','bitsElectric'].map(name=>{const m=mediaCode.match(new RegExp("const "+name+"=new Audio\\('([^']+)'\\)"));if(!m)throw Error('Missing '+name);return m[1]});
+ body=body.slice(0,mediaStart)+body.slice(mediaEnd);
+ change("function stopElectric(){electricWanted=false;","function stopElectric(){blockedAlertAudio.delete(bitsElectric);electricWanted=false;");
+ change("function stopBitsMusic(){stopElectric();","function stopBitsMusic(){stopElectric();blockedAlertAudio.delete(bitsMusic);blockedAlertAudio.delete(bitsNotification);");
+ change("bitsNotification.play().catch(e=>console.warn('Bits notification:',e))","playAlertAudio(bitsNotification,'Bits notification')");
+ change("bitsMusic.play().catch(e=>console.warn('Bits music:',e))","playAlertAudio(bitsMusic,'Bits music')");
+ change("bitsElectric.play().catch(e=>console.warn('Bits electricity:',e))","playAlertAudio(bitsElectric,'Bits electricity')");
+ change("if(t>=D){stopBitsMusic();start=-1;drain();return}","if(t>=D){stopBitsMusic();start=-1;c.style.display='none';onFinish();drain();return}");
+ change("amount=a.n;start=performance.now();audio();","amount=a.n;c.style.display='block';start=performance.now();audio();");
+ change("window.addEventListener('resize',resize);resize();","resize();");
+ const tail=body.indexOf("document.getElementById('play').onclick=");
+ if(tail<0)throw Error('Bits preview boundary missing');
+ body=body.slice(0,tail);
+ const factory=new Function('canvas','isMuted','onFinish','bitsMusic','bitsNotification','bitsElectric','blockedAlertAudio','playAlertAudio',body+'\nreturn play;');
+ return {factory,mediaSources};
+}
+async function playOfficialBits(name,n){
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),1800);
+ try{
+  const response=await fetch('https://correoclandestino26.github.io/soyfeniix-alertas/bits.html?live='+Date.now(),{cache:'no-store',signal:controller.signal});
+  if(!response.ok)throw Error('Bits HTTP '+response.status);
+  const source=await response.text();
+  if(source!==officialBitsSource){
+   const {factory,mediaSources}=compileOfficialBits(source);
+   const next=factory(bitsCanvas,()=>muted,()=>{start=-1;testButtons.forEach(btn=>btn.disabled=false);drainAlerts()},bitsMusic,bitsNotification,bitsElectric,blockedAlertAudio,playAlertAudio);
+   [bitsMusic,bitsNotification,bitsElectric].forEach((media,index)=>{if(media.src!==mediaSources[index])media.src=mediaSources[index]});
+   officialBitsPlay=next;officialBitsSource=source;
+  }
+ }catch(error){console.warn('SoyFeniix Bits: using last working version',error)}finally{clearTimeout(timeout)}
+ officialBitsPlay(name,n);
+}
+
+function play(name,type='follow',amount=null){if(type==='bits'){if(start>=0)return;blockedAlertAudio.clear();const n=Number(amount);if(!Number.isSafeInteger(n)||n<1)return;start=performance.now();alertType='bits';testButtons.forEach(btn=>btn.disabled=true);playOfficialBits(name,n);return;}bitAmount=amount!==null&&amount!==''&&Number.isSafeInteger(Number(amount))&&Number(amount)>0?Number(amount):null;alertType=Object.prototype.hasOwnProperty.call(alertLabels,type)?type:'follow';blockedAlertAudio.clear();textBurnTiles=null;username=String(name||Q.get('name')||who.value||'NuevoSeguidor').slice(0,40);start=performance.now();testButtons.forEach(btn=>btn.disabled=true);if(alertType==='sub'){startSub();}else if(alertType==='raid'){startRaid();}else{sound();requestLegacyFrame();}}window.playFollow=play;b.onclick=()=>play(who.value);document.querySelector('#playSub').onclick=()=>{if(subArtReady())play(who.value,'sub');else if(!subArt.complete)subArt.addEventListener('load',()=>{if(start<0)play(who.value,'sub')},{once:true});};document.querySelector('#playBits').onclick=()=>play(who.value,'bits',30);document.querySelector('#playRaid').onclick=()=>play(who.value,'raid',20);let m=document.querySelector('#mute');function muteLabel(){m.textContent='Sonido: '+(muted?'no':'sí')}m.onclick=()=>{muted=!muted;[subMusic,backgroundMusic,followAudio,phoenixAudio,raidTrack].forEach(media=>media.muted=muted);if(muted)blockedAlertAudio.clear();muteLabel()};muteLabel();const eventQueue=window.__soyFeniixPending||[];window.__soyFeniixPending=eventQueue;let widgetBusy=false;
 function drainAlerts(){if(primingAudio||widgetBusy||!ready||start>=0||!eventQueue.length)return;if(eventQueue[0].type==='sub'&&!subArt.complete)return;const a=eventQueue.shift();widgetBusy=true;play(a.name,a.type,a.amount);setTimeout(()=>{backgroundMusic.pause();phoenixAudio.pause();followAudio.pause();widgetBusy=false;drainAlerts();},11000);}
 setInterval(drainAlerts,100);drainAlerts();
 })();

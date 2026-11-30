@@ -209,116 +209,158 @@ function startSub(){
  subFinishTimer=setTimeout(finishSub,6300);
 }
 
-/* FOLLOW — IGNITION / rebuilt independently of Sub, Raid and Bits */
+
+/* FOLLOW — front avatar / cinematic street edition */
 let framePending=false;
 const followDuration=8.3;
 let newFollowElectric=null,followToneContext=null,followToneNodes=[];
-const followOutline=outline.concat([outline[0]]);
-const followDistances=[0];
-for(let i=1;i<followOutline.length;i++)followDistances.push(followDistances[i-1]+Math.hypot(followOutline[i][0]-followOutline[i-1][0],followOutline[i][1]-followOutline[i-1][1])*sc);
-const followPerimeter=followDistances[followDistances.length-1];
+let followGeometry=null,followStartWaiting=false;
+// Read the alpha mask once and trace its real exterior, including hair, arms and shoes.
+// Each directed grid edge has solid pixels on its right. Keep the longest exterior loop.
+function followTraceMask(data,w,h){
+ const pitch=w+1,edges=[],out=new Map(),solid=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&data[(y*w+x)*4+3]>=112;
+ let minX=w,minY=h,maxX=-1,maxY=-1;
+ function edge(x,y,x2,y2,dir){
+  const from=y*pitch+x,to=y2*pitch+x2,id=edges.length;
+  edges.push({from,to,dir});if(!out.has(from))out.set(from,[]);out.get(from).push(id);
+ }
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  if(!solid(x,y))continue;
+  minX=Math.min(minX,x);maxX=Math.max(maxX,x+1);minY=Math.min(minY,y);maxY=Math.max(maxY,y+1);
+  if(!solid(x,y-1))edge(x,y,x+1,y,0);
+  if(!solid(x+1,y))edge(x+1,y,x+1,y+1,1);
+  if(!solid(x,y+1))edge(x+1,y+1,x,y+1,2);
+  if(!solid(x-1,y))edge(x,y+1,x,y,3);
+ }
+ const seen=new Uint8Array(edges.length);let best=[],bestArea=0;
+ for(let i=0;i<edges.length;i++){
+  if(seen[i])continue;
+  const origin=edges[i].from,loop=[];let at=i,closed=false;
+  while(at>=0&&!seen[at]){
+   const e=edges[at];seen[at]=1;loop.push([e.from%pitch,Math.floor(e.from/pitch)]);
+   if(e.to===origin){closed=true;break;}
+   const candidates=out.get(e.to)||[];let chosen=-1,priority=10;
+   for(const j of candidates){if(seen[j])continue;const turn=(edges[j].dir-e.dir+4)%4,rank=[1,0,3,2][turn];if(rank<priority){priority=rank;chosen=j;}}
+   at=chosen;
+  }
+  if(!closed||loop.length<8)continue;
+  let area=0;for(let j=0;j<loop.length;j++){const p=loop[j],q=loop[(j+1)%loop.length];area+=p[0]*q[1]-q[0]*p[1];}
+  if(area>bestArea){bestArea=area;best=loop;}
+ }
+ if(best.length<8)return null;
+ return {loop:best,minX,minY,maxX,maxY};
+}
+function prepareFollowGeometry(){
+ if(followGeometry)return true;
+ // Raid and Bits use the same approved front-facing asset. Reuse it without editing either alert.
+ const art=raidHero;if(!art.complete||!art.naturalWidth||!art.naturalHeight)return false;
+ const h=360,w=Math.max(1,Math.round(art.naturalWidth*h/art.naturalHeight));
+ const mask=document.createElement('canvas');mask.width=w;mask.height=h;
+ const mg=mask.getContext('2d',{willReadFrequently:true});mg.drawImage(art,0,0,w,h);
+ const traced=followTraceMask(mg.getImageData(0,0,w,h).data,w,h);if(!traced)return false;
+ const {loop,minX,minY,maxX,maxY}=traced,scale=374/(maxY-minY);
+ const x=254-minX*scale,y=92-minY*scale;
+ // Smooth pixel stair-steps, retaining the actual silhouette; use the same transform for the artwork.
+ const route=loop.map((p,i)=>{const a=loop[(i+loop.length-1)%loop.length],b=loop[(i+1)%loop.length];return [x+(a[0]+p[0]*2+b[0])*.25*scale,y+(a[1]+p[1]*2+b[1])*.25*scale];});
+ route.push(route[0]);const dist=[0];
+ for(let i=1;i<route.length;i++)dist.push(dist[i-1]+Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]));
+ followGeometry={route,dist,perimeter:dist[dist.length-1],x,y,w:w*scale,h:h*scale,right:x+maxX*scale};
+ return true;
+}
 function followPoint(d,breath){
- d=(d%followPerimeter+followPerimeter)%followPerimeter;
- let lo=1,hi=followDistances.length-1;
- while(lo<hi){const m=(lo+hi)>>1;if(followDistances[m]<d)lo=m+1;else hi=m;}
- const i=lo,u=(d-followDistances[i-1])/(followDistances[i]-followDistances[i-1]||1);
- return [ax+mix(followOutline[i-1][0],followOutline[i][0],u)*sc,ay+mix(followOutline[i-1][1],followOutline[i][1],u)*sc+breath];
+ const {route,dist,perimeter}=followGeometry;
+ d=(d%perimeter+perimeter)%perimeter;let lo=1,hi=dist.length-1;
+ while(lo<hi){const m=(lo+hi)>>1;if(dist[m]<d)lo=m+1;else hi=m;}
+ const i=lo,u=(d-dist[i-1])/(dist[i]-dist[i-1]||1);
+ return [mix(route[i-1][0],route[i][0],u),mix(route[i-1][1],route[i][1],u)+breath];
 }
 function followPath(points,color,width,alpha=1){
  if(alpha<=0||points.length<2)return;
  g.save();g.globalAlpha*=alpha;stroke(points,color,width);g.restore();
 }
-function followGlint(x,y,size,alpha,color){
- if(alpha<.01)return;
- g.save();g.globalAlpha*=alpha;
- glow(x,y,size*3,color,.5);
- g.fillStyle='#fff6e6';g.beginPath();g.moveTo(x-size,y);g.lineTo(x-1,y-1);g.lineTo(x,y-size*.7);g.lineTo(x+1,y-1);g.lineTo(x+size,y);g.lineTo(x+1,y+1);g.lineTo(x,y+size*.7);g.lineTo(x-1,y+1);g.closePath();g.fill();g.restore();
+function followPoly(points,fill){
+ g.beginPath();points.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fillStyle=fill;g.fill();
 }
-function followMetal(x,y,str,size,width,warm,t){
+function followType(str,x,y,size,max,kind,t){
  g.save();g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';
- const family='"Anton","Arial Narrow",Impact,sans-serif';
- let fs=size;do{g.font='400 '+fs+'px '+family;if(g.measureText(str).width<=width)break;fs-=1}while(fs>12);
- const w=g.measureText(str).width;
- const palette=warm?['#fff5d9','#ffc67f','#a63f13','#ffaf59','#ffe3b2']:['#fffdfb','#d5e0ea','#657588','#dfe9f1','#fff8ee'];
- g.shadowColor='rgba(0,0,0,.8)';g.shadowBlur=7;g.shadowOffsetY=3;
- g.strokeStyle='#100d10';g.lineWidth=Math.max(3,fs*.15);g.strokeText(str,x,y);
- g.shadowBlur=0;g.shadowOffsetY=0;
- for(let i=3;i>0;i--){g.fillStyle=warm?'#65290f':'#35414d';g.fillText(str,x+i*.5,y+i*.7);}
- const gr=g.createLinearGradient(0,y-fs*.55,0,y+fs*.55);
- [0,.28,.5,.73,1].forEach((p,i)=>gr.addColorStop(p,palette[i]));g.fillStyle=gr;g.fillText(str,x,y);
- const p=((t*.42)%1.6)-.3,c=x+w*p;
- const shine=g.createLinearGradient(c-38,0,c+38,0);shine.addColorStop(0,'transparent');shine.addColorStop(.5,'rgba(255,250,230,.6)');shine.addColorStop(1,'transparent');g.fillStyle=shine;g.fillText(str,x,y);
- g.restore();return w;
+ const family='"Anton","Arial Narrow",Impact,sans-serif';let fs=size;
+ do{g.font='400 '+fs+'px '+family;if(g.measureText(str).width<=max)break;fs--}while(fs>9);
+ const width=g.measureText(str).width;
+ // Heavy black keyline, warm ivory or copper face, and a restrained moving gloss.
+ const warm=kind==='title',gr=g.createLinearGradient(0,y-fs*.5,0,y+fs*.5);
+ const colors=warm?['#ffe9c0','#ffba71','#ef792b']:['#fffdf5','#f7ece0','#d8c6b5'];
+ colors.forEach((col,i)=>gr.addColorStop(i*.5,col));
+ g.shadowColor='rgba(0,0,0,.82)';g.shadowBlur=6;g.shadowOffsetY=3;
+ g.lineWidth=Math.max(2.5,fs*.13);g.strokeStyle='#110d0e';g.strokeText(str,x,y);g.shadowBlur=0;g.shadowOffsetY=0;
+ g.fillStyle=gr;g.fillText(str,x,y);
+ const cx=x-30+(width+60)*((t*.4)%1),shine=g.createLinearGradient(cx-22,0,cx+22,0);
+ shine.addColorStop(0,'transparent');shine.addColorStop(.5,'rgba(255,255,255,.38)');shine.addColorStop(1,'transparent');
+ g.fillStyle=shine;g.fillText(str,x,y);g.restore();return width;
+}
+function followPlaque(t,exit){
+ const enter=ease((t-.72)/.68),nameIn=ease((t-1.05)/.62),footer=smooth((t-1.53)/.5);
+ if(enter<=0)return;
+ const x=followGeometry.right-16,y=198,w=380,h=156;
+ g.save();g.globalAlpha*=exit*enter;g.translate((1-enter)*24,0);
+ // A compact layered street-poster nameplate: diagonal copper accents, black ink and a cutaway end.
+ // No enclosing neon rectangle, no cyber HUD rails.
+ const dark=g.createLinearGradient(x,y,x+w,y+h);dark.addColorStop(0,'#100d10');dark.addColorStop(.55,'#211719');dark.addColorStop(1,'rgba(13,11,14,.72)');
+ const silhouette=[[x+13,y],[x+w-23,y],[x+w,y+25],[x+w-16,y+h],[x-13,y+h],[x,y+38]];
+ g.save();g.shadowColor='rgba(0,0,0,.7)';g.shadowBlur=15;g.shadowOffsetY=5;followPoly(silhouette,dark);g.restore();
+ const copper=g.createLinearGradient(x,y,x+w,y);copper.addColorStop(0,'#7d2d13');copper.addColorStop(.24,'#ffb36c');copper.addColorStop(.65,'#b4471c');copper.addColorStop(1,'#f9a052');
+ followPoly([[x+13,y],[x+w-23,y],[x+w-15,y+8],[x+10,y+8]],copper);
+ followPoly([[x-13,y+h],[x+5,y+h-10],[x+w-16,y+h-10],[x+w-16,y+h]],copper);
+ // Distinct short title tab overlapping the plate, like printed street-game artwork.
+ const tab=g.createLinearGradient(x,y-19,x+174,y+26);tab.addColorStop(0,'#70250f');tab.addColorStop(.55,'#c75a20');tab.addColorStop(1,'#f49b50');
+ followPoly([[x+24,y-14],[x+202,y-14],[x+187,y+24],[x+10,y+24]],tab);
+ followType('NUEVO FOLLOW',x+31,y+5,25,157,'title',t);
+ const tx=x+34,ny=y+67;
+ g.save();g.globalAlpha*=nameIn;g.translate(0,(1-nameIn)*10);
+ const nw=followType(username,tx,ny,44,w-77,'name',t);
+ const lineW=Math.min(w-77,Math.max(92,nw));
+ const rule=g.createLinearGradient(tx,0,tx+lineW,0);rule.addColorStop(0,'#f59146');rule.addColorStop(.6,'#ad4d24');rule.addColorStop(1,'transparent');
+ followPoly([[tx,y+96],[tx+lineW,y+96],[tx+lineW-7,y+99],[tx,y+99]],rule);
+ g.restore();
+ g.save();g.globalAlpha*=footer;g.font='400 17px "Anton","Arial Narrow",Impact,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=2.4;g.strokeStyle='#110d0e';g.strokeText('Gracias por seguir a SoyFeniix',tx,y+122);g.fillStyle='#ead6c4';g.fillText('Gracias por seguir a SoyFeniix',tx,y+122);g.restore();
+ // Animated glint remains on the copper surface, not outside the character.
+ const phase=(t*.44)%1,sx=x+20+(w-65)*phase;
+ const gl=g.createLinearGradient(sx-18,0,sx+18,0);gl.addColorStop(0,'transparent');gl.addColorStop(.5,'#fff1d0');gl.addColorStop(1,'transparent');
+ g.save();g.globalAlpha*=Math.sin(phase*Math.PI)*.7;g.fillStyle=gl;g.fillRect(sx-18,y+h-10,36,1.5);g.restore();
+ g.restore();
 }
 function followComposition(t){
  const entry=ease((t-.12)/.92),exit=1-smooth((t-7.0)/1.08),breath=Math.sin(t*2.1)*1.5;
- const intro=smooth(t/.4),midX=ax+iw*sc*.5,midY=ay+ih*sc*.5;
- g.save();g.globalAlpha*=exit;
- glow(midX,midY,160,'#2c9fff29',entry);
- glow(midX,midY+110,115,'#ff742824',entry);
- // The exact original portrait and electrical contour share the same transform.
- const shift=(1-entry)*-32;g.translate(shift,0);
- g.save();g.globalAlpha*=entry;g.translate(ax,ay+breath);g.scale(sc,sc);
- g.drawImage(img,0,0,iw,ih);g.restore();
- const reveal=Math.floor(outline.length*ease(t/.96));
- if(reveal>1&&t<1.8)electric(outline.slice(0,reveal).map((_,i)=>point(i,0,breath)),intro*(1-smooth((t-1.0)/.8))*.9,'#6bafff');
+ const intro=smooth(t/.4),geo=followGeometry,shift=(1-entry)*-32;
+ // Plate sits behind the character so the two elements form a single composition.
+ followPlaque(t,exit);
+ g.save();g.globalAlpha*=exit;g.translate(shift,0);
+ glow((254+geo.right)*.5,265,153,'#2c9fff29',entry);
+ glow((254+geo.right)*.5,374,110,'#ff742824',entry);
+ g.save();g.globalAlpha*=entry;g.drawImage(raidHero,geo.x,geo.y+breath,geo.w,geo.h);g.restore();
+ const reveal=ease(t/.96);
+ if(reveal>0&&t<1.8){
+  const p=[];for(let d=0;d<=geo.perimeter*reveal;d+=3)p.push(followPoint(d,breath));
+  electric(p,intro*(1-smooth((t-1.0)/.8))*.9,'#6bafff');
+ }
  const tick=Math.floor(t*12);
  for(let i=0;i<4;i++){
-  const head=t*171+i*followPerimeter/4,pts=[];
-  for(let j=0;j<=15;j++){
-   const d=head-55+55*j/15,a=followPoint(d,breath),next=followPoint(d+1,breath),dx=next[0]-a[0],dy=next[1]-a[1],l=Math.hypot(dx,dy)||1;
-   const k=(r(tick*113+i*71+j*17)-.5)*7*Math.sin(Math.PI*j/15);
+  const head=t*171+i*geo.perimeter/4,pts=[];
+  for(let j=0;j<=20;j++){
+   const d=head-55+55*j/20,a=followPoint(d,breath),next=followPoint(d+1,breath),dx=next[0]-a[0],dy=next[1]-a[1],l=Math.hypot(dx,dy)||1;
+   const k=(r(tick*113+i*71+j*17)-.5)*7*Math.sin(Math.PI*j/20);
    pts.push([a[0]-dy/l*k,a[1]+dx/l*k]);
   }
   electric(pts,entry*(.62+.16*Math.sin(t*5+i)),i%2?'#6bafff':'#ff8734');
  }
- // Replace outward bolts with tiny, short-lived points of electrical light hugging the contour.
+ // Preserve the tiny electrical sparks at the body edge; never launch outward bolts.
  for(let i=0;i<18;i++){
-  const phase=(t*(.7+r(i+70)*.35)+r(i+95))%1;
-  const d=t*105+i*followPerimeter/18;
-  const p=followPoint(d,breath),q=followPoint(d+2,breath);
-  const dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)||1;
-  const offset=(i%2?1:-1)*(2+phase*5);
-  const px=p[0]-dy/l*offset,py=p[1]+dx/l*offset;
-  const alpha=Math.pow(Math.sin(phase*Math.PI),4)*entry*.8;
+  const phase=(t*(.7+r(i+70)*.35)+r(i+95))%1,d=t*105+i*geo.perimeter/18;
+  const p=followPoint(d,breath),q=followPoint(d+2,breath),dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)||1,offset=(i%2?1:-1)*(2+phase*5);
+  const px=p[0]-dy/l*offset,py=p[1]+dx/l*offset,alpha=Math.pow(Math.sin(phase*Math.PI),4)*entry*.8;
   if(alpha<.02)continue;
-  const color=i%2?'#9ce4ff':'#ffd09a';
-  glow(px,py,4+2*r(i+11),color,alpha*.5);
-  g.save();g.globalAlpha*=alpha;g.fillStyle=color;
-  g.beginPath();g.arc(px,py,.65+r(i+32)*.85,0,Math.PI*2);g.fill();g.restore();
+  const color=i%2?'#9ce4ff':'#ffd09a';glow(px,py,4+2*r(i+11),color,alpha*.5);
+  g.save();g.globalAlpha*=alpha;g.fillStyle=color;g.beginPath();g.arc(px,py,.65+r(i+32)*.85,0,Math.PI*2);g.fill();g.restore();
  }
- g.restore();
- // An open, machined-metal wordmark with an energy-driven reveal, not a boxed card.
- const open=ease((t-.75)/.78),nameIn=ease((t-1.14)/.68),footerIn=smooth((t-1.65)/.5);
- if(open<=0)return;
- g.save();g.globalAlpha*=exit*open;g.translate((1-open)*26,0);
- const x=424,y=164,w=460,h=224;
- // Uniform 15% reduction, anchored at the left and vertically centered.
- g.translate(x,y+h/2);g.scale(.85,.85);g.translate(-x,-(y+h/2));
- const backdrop=g.createLinearGradient(x-42,0,x+w+55,0);
- backdrop.addColorStop(0,'transparent');backdrop.addColorStop(.2,'rgba(11,13,19,.84)');backdrop.addColorStop(.76,'rgba(11,13,19,.78)');backdrop.addColorStop(1,'transparent');
- g.fillStyle=backdrop;g.beginPath();g.moveTo(x-42,y+37);g.lineTo(x+5,y);g.lineTo(x+w-20,y);g.lineTo(x+w+30,y+50);g.lineTo(x+w+30,y+h-35);g.lineTo(x+w-22,y+h);g.lineTo(x-4,y+h);g.lineTo(x-42,y+h-39);g.closePath();g.fill();
- const rail=g.createLinearGradient(x,0,x+w,0);rail.addColorStop(0,'#ff9b46');rail.addColorStop(.15,'#ffe5ae');rail.addColorStop(.65,'#726475');rail.addColorStop(1,'#72c8ff');
- followPath([[x-13,y+37],[x+12,y+9],[x+103,y+9],[x+117,y],[x+w-46,y],[x+w-21,y+25]],rail,2.6,.95);
- followPath([[x-13,y+h-37],[x+12,y+h-9],[x+126,y+h-9],[x+140,y+h],[x+w-44,y+h],[x+w-21,y+h-25]],rail,2.6,.95);
- followPath([[x-13,y+43],[x-13,y+h-43]],'#ff9b46',1.4,.7);
- followPath([[x+w-15,y+33],[x+w-15,y+65]],'#75caff',2,.85);
- followPath([[x+w-15,y+h-65],[x+w-15,y+h-33]],'#75caff',2,.85);
- // Short illuminated diagonal inlays, physically aligned with the bevel.
- for(let i=0;i<4;i++)followPath([[x+22+i*10,y+19],[x+30+i*10,y+11]],i%2?'#ffac63':'#ffd6a4',1.6,.7);
- const scan=((Math.max(0,t-1.0)*.48)%1),sx=x+12+(w-56)*scan;
- followGlint(sx,y,9,Math.sin(scan*Math.PI)*.85,'#ffb25f');
- followGlint(x+w-44-(w-56)*scan,y+h,7,Math.sin(scan*Math.PI)*.65,'#6ecaff');
- g.save();g.globalAlpha*=open;
- followMetal(x+28,y+49,'NUEVO FOLLOW',28,w-67,true,t);
- g.restore();
- g.save();g.globalAlpha*=nameIn;g.translate(0,(1-nameIn)*12);
- const nameW=followMetal(x+28,y+111,username,50,w-68,false,t);
- const end=x+28+Math.max(64,Math.min(w-68,nameW));
- const ng=g.createLinearGradient(x+28,0,end,0);ng.addColorStop(0,'#ff8734');ng.addColorStop(.5,'#ffd59b');ng.addColorStop(1,'#6bafff');
- followPath([[x+28,y+148],[end,y+148]],ng,2.2,nameIn);
- g.restore();
- g.save();g.globalAlpha*=footerIn;g.font='400 19px "Anton", "Arial Narrow", Impact, sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineWidth=2.6;g.strokeStyle='#100d10';g.strokeText('Gracias por seguir a SoyFeniix',x+28,y+184);g.fillStyle='#e1dce0';g.fillText('Gracias por seguir a SoyFeniix',x+28,y+184);g.restore();
  g.restore();
 }
 function requestLegacyFrame(){if(!framePending){framePending=true;requestAnimationFrame(frame)}}
@@ -345,7 +387,11 @@ function newFollowSound(){
 }
 function frame(now){
  framePending=false;if(cyberSubActive||start<0||alertType!=='follow')return;
- if(!ready){requestLegacyFrame();return;}
+ if(!prepareFollowGeometry()){
+  if(now-start>5000){stopNewFollowAudio();start=-1;followStartWaiting=false;testButtons.forEach(btn=>btn.disabled=false);drainAlerts();return;}
+  followStartWaiting=true;requestLegacyFrame();return;
+ }
+ if(followStartWaiting){start=now;followStartWaiting=false;newFollowSound();}
  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);
  const t=(now-start)/1000;
  if(t>=followDuration){stopNewFollowAudio();start=-1;testButtons.forEach(btn=>btn.disabled=false);drainAlerts();return;}

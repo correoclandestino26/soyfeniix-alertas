@@ -451,7 +451,7 @@ function playNewBits(name,amount){
  if(!Number.isSafeInteger(payload.amount)||payload.amount<1)return;
  testButtons.forEach(btn=>btn.disabled=true);start=performance.now();alertType='bits';
  bitsFrame=document.createElement('iframe');bitsFrame.title='Bits';bitsFrame.allow='autoplay';bitsFrame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:transparent';
- bitsFrame.src=(preview?'bits-test-v24.html?overlay&v=24&autoplay&name=':'bits.html?overlay&v=20&autoplay&name=')+encodeURIComponent(payload.name)+'&amount='+payload.amount+(muted?'&mute':'');
+ bitsFrame.src=(preview?'bits-test-v25.html?overlay&v=25&autoplay&name=':'bits.html?overlay&v=20&autoplay&name=')+encodeURIComponent(payload.name)+'&amount='+payload.amount+(muted?'&mute':'');
  document.body.appendChild(bitsFrame);
  bitsFrame.addEventListener('load',()=>{clearTimeout(bitsTimer);bitsTimer=setTimeout(finishNewBits,10500)},{once:true});
  bitsTimer=setTimeout(finishNewBits,18000);

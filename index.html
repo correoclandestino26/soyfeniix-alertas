@@ -298,36 +298,6 @@ function followType(str,x,y,size,max,kind,t){
  g.fillStyle=shine;g.fillText(str,x,y);g.restore();return width;
 }
 
-/* Follow signature: a hand-forged, three-piece flame/feather monogram.
-   Its blades lock together, then an amber pulse travels into the nameplate.
-   All movement stays within the plaque; no outward bolts or changes to the portrait. */
-const followSealBlades=[
- 'M-16 33 C-25 21 -25 7 -14 -6 C-14 6 -8 11 -5 14 C-8 3 -5 -11 9 -27 C5 -7 11 5 13 12 C10 24 -2 30 -16 33 Z',
- 'M-1 30 C14 18 19 3 13 -14 C25 -5 28 6 24 16 C20 26 9 31 -1 30 Z',
- 'M-15 35 C-3 36 13 29 23 18 C20 32 9 40 -4 41 Z'
-];
-let followSealPaths=null;
-function followSignature(x,y,t){
- const age=t-1.22;if(age<=0)return;
- if(!followSealPaths)followSealPaths=followSealBlades.map(d=>new Path2D(d));
- const stamp=ease(age/.58),impact=Math.exp(-Math.pow((age-.54)*8,2));
- g.save();g.translate(x,y);g.scale(.82*(1+.07*impact),.82*(1+.07*impact));
- const heat=g.createLinearGradient(-22,-25,22,40);
- [[0,'#fff2cf'],[.19,'#ffca83'],[.42,'#eb813a'],[.58,'#a44520'],[.77,'#f8a85b'],[1,'#66301e']].forEach(([p,c])=>heat.addColorStop(p,c));
- for(let i=0;i<followSealPaths.length;i++){
-  const p=ease((age-i*.105)/.38);if(p<=0)continue;
-  g.save();g.globalAlpha*=p;g.translate((1-p)*(i===0?-8:10),(1-p)*(i===2?13:-10));
-  g.shadowColor='rgba(255,108,34,.6)';g.shadowBlur=3+impact*9;
-  g.lineJoin='round';g.lineWidth=3.2;g.strokeStyle='#35140d';g.stroke(followSealPaths[i]);g.shadowBlur=0;
-  g.save();g.translate(1.2,2.4);g.fillStyle='#6e2b18';g.fill(followSealPaths[i]);g.restore();
-  g.fillStyle=heat;g.fill(followSealPaths[i]);g.strokeStyle='#ffd7a1';g.lineWidth=.65;g.stroke(followSealPaths[i]);g.restore();
- }
- // Etched spine and a small hot-metal highlight, rather than a generic glow effect.
- g.save();g.globalAlpha*=stamp;g.lineCap='round';g.beginPath();g.moveTo(-15,32);g.bezierCurveTo(-4,23,8,5,9,-20);g.strokeStyle='rgba(56,20,13,.9)';g.lineWidth=1.7;g.stroke();
- const glint=((Math.max(0,age-.55)*.36)%1.5);
- if(glint<1){const gy=-28+70*glint;const shine=g.createLinearGradient(0,gy-9,0,gy+9);shine.addColorStop(0,'transparent');shine.addColorStop(.5,'rgba(255,250,229,.8)');shine.addColorStop(1,'transparent');g.fillStyle=shine;for(const p of followSealPaths)g.fill(p);}
- g.restore();g.restore();
-}
 function followPlaque(t,exit){
  const enter=ease((t-.72)/.68),nameIn=ease((t-1.05)/.62),footer=smooth((t-1.53)/.5);
  if(enter<=0)return;
@@ -347,21 +317,35 @@ function followPlaque(t,exit){
  followType('NUEVO FOLLOW',x+31,y+5,25,157,'title',t);
  const tx=x+34,ny=y+67;
  g.save();g.globalAlpha*=nameIn;g.translate(0,(1-nameIn)*10);
- const nw=followType(username,tx,ny,44,w-99,'name',t);
- const lineW=Math.min(w-99,Math.max(92,nw));
+ const nw=followType(username,tx,ny,44,w-77,'name',t);
+ const lineW=Math.min(w-77,Math.max(92,nw));
  const rule=g.createLinearGradient(tx,0,tx+lineW,0);rule.addColorStop(0,'#f59146');rule.addColorStop(.6,'#ad4d24');rule.addColorStop(1,'transparent');
  followPoly([[tx,y+96],[tx+lineW,y+96],[tx+lineW-7,y+99],[tx,y+99]],rule);
  g.restore();
  g.save();g.globalAlpha*=footer;g.font='400 17px "Anton","Arial Narrow",Impact,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=2.4;g.strokeStyle='#110d0e';g.strokeText('Gracias por seguir a SoyFeniix',tx,y+122);g.fillStyle='#ead6c4';g.fillText('Gracias por seguir a SoyFeniix',tx,y+122);g.restore();
- // Signature mark is forged into the right-hand edge of the existing plate.
- followSignature(x+w-34,y+65,t);
- // A single warm pulse travels from the completed mark across the underlined name.
- const pulseAge=t-1.78;
- if(pulseAge>0&&pulseAge<.82){
-  const p=ease(pulseAge/.82),cx=x+w-62-(w-103)*p;
-  const beam=g.createLinearGradient(cx-27,0,cx+27,0);
-  beam.addColorStop(0,'transparent');beam.addColorStop(.5,'#fff0c7');beam.addColorStop(1,'transparent');
-  g.save();g.globalAlpha*=Math.sin(Math.PI*p)*.88;g.shadowColor='#ff8b35';g.shadowBlur=7;g.fillStyle=beam;g.fillRect(cx-27,y+96,54,2);g.restore();
+ // Phoenix-inspired ignition: flowing heat along the existing copper edge.
+ // No emblem, bird, feather, or separate decorative silhouette.
+ const fireIn=smooth((t-1.45)/.48);
+ if(fireIn>0){
+  g.save();g.globalAlpha*=fireIn;
+  const left=x+10,right=x+w-16,base=y+h-9;
+  // Small overlapping, fluid tongues of flame, grounded in the lower copper edge.
+  for(let i=0;i<12;i++){
+   const cx=left+12+i*(right-left-24)/11;
+   const pulse=.5+.5*Math.sin(t*5.2+i*1.9);
+   const flicker=.5+.5*Math.sin(t*8.1+i*2.7);
+   const height=(4+11*pulse+4*flicker)*(.65+.35*Math.sin(Math.PI*(i+1)/13));
+   const sway=Math.sin(t*4.3+i)*4;
+   const fire=g.createLinearGradient(0,base,0,base-height);
+   fire.addColorStop(0,'#fff0bd');fire.addColorStop(.23,'#ffb444');fire.addColorStop(.57,'rgba(249,83,15,.84)');fire.addColorStop(1,'rgba(194,31,10,0)');
+   g.beginPath();g.moveTo(cx-10,base);g.bezierCurveTo(cx-8,base-height*.45,cx+sway+7,base-height*.65,cx+sway,base-height);
+   g.bezierCurveTo(cx+sway-4,base-height*.48,cx+12,base-height*.34,cx+10,base);g.closePath();g.fillStyle=fire;g.fill();
+  }
+  // The edge glows like heated metal, not an added logo.
+  const heat=g.createLinearGradient(left,0,right,0);
+  heat.addColorStop(0,'rgba(219,44,10,0)');heat.addColorStop(.2,'#f46c22');heat.addColorStop(.55,'#ffe3a1');heat.addColorStop(.82,'#ff9237');heat.addColorStop(1,'rgba(219,44,10,0)');
+  g.shadowColor='#ff721f';g.shadowBlur=7;g.fillStyle=heat;g.fillRect(left,base, right-left,1.8);
+  g.restore();
  }
  // Animated glint remains on the copper surface, not outside the character.
  const phase=(t*.44)%1,sx=x+20+(w-65)*phase;

@@ -10,7 +10,12 @@ const brandAvatar=new Image();brandAvatar.src='data:image/webp;base64,UklGRprHAA
 let start=-1,who='',amount=0,raf=0,ac=null,voices=[],queue=[];
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},ease=x=>1-Math.pow(1-clamp(x),3);
 function resize(){const d=Math.min(devicePixelRatio||1,2);c.width=Math.round(innerWidth*d);c.height=Math.round(innerHeight*d)}window.addEventListener('resize',resize);resize();
-function audio(){if(q.has('mute'))return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const token=start;ac.resume().then(()=>{if(start!==token)return;const base=ac.currentTime+.025;function tone(f,to,at,len,vol,type='sine'){const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,base+at);o.frequency.exponentialRampToValueAtTime(to,base+at+len);a.gain.setValueAtTime(.0001,base+at);a.gain.exponentialRampToValueAtTime(vol,base+at+.015);a.gain.exponentialRampToValueAtTime(.0001,base+at+len);o.connect(a).connect(ac.destination);o.start(base+at);o.stop(base+at+len+.02);voices.push(o);o.onended=()=>{voices=voices.filter(v=>v!==o)}}tone(130,42,0,.38,.12,'triangle');tone(65,36,.78,.65,.15,'sine');tone(2100,270,.79,.32,.045,'triangle');[196,293.66,392,587.33].forEach((f,i)=>tone(f,f*1.005,1.15+i*.12,1.8,.035,'sine'));[440,660,880,1320].forEach((f,i)=>tone(f,f*1.02,.28+i*.095,.28,.035,'sine'));tone(940,160,.75,.35,.055,'triangle');[523,784,1047].forEach((f,i)=>tone(f,f,1.02+i*.09,.7,.032));tone(720,110,7.15,.65,.05,'triangle');tone(880,1760,1.0,.22,.028);tone(1760,440,6.8,.65,.032,'triangle')}).catch(()=>{})}catch(e){console.warn('Bits audio',e)}}
+const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-san-andreas-1.mp3');
+bitsMusic.preload='auto';bitsMusic.volume=.10;
+function stopBitsMusic(){bitsMusic.pause();bitsMusic.currentTime=0}
+function audio(){stopBitsMusic();if(q.has('mute'))return;bitsMusic.volume=.10;bitsMusic.play().catch(e=>console.warn('Bits music:',e))}
+function fadeBitsMusic(t){bitsMusic.volume=q.has('mute')?0:.10*Math.min(1,Math.max(0,(D-t)/1.1))}
+
 function poly(points,fill,stroke,width=1){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}}
 function text(s,x,y,size,color,weight=700,max=650){g.font=weight+' '+size+'px system-ui,sans-serif';while(g.measureText(s).width>max&&size>12){size--;g.font=weight+' '+size+'px system-ui,sans-serif'}g.fillStyle=color;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
 
@@ -59,7 +64,7 @@ function lettering(str,x,y,size,max,alpha,kind,t){
  g.restore();
 }
 function frame(now){
- g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);if(start<0)return;let t=(now-start)/1000;if(t>=D){start=-1;drain();return}raf=requestAnimationFrame(frame);
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);if(start<0)return;let t=(now-start)/1000;fadeBitsMusic(t);if(t>=D){stopBitsMusic();start=-1;drain();return}raf=requestAnimationFrame(frame);
  const sc=Math.min(c.width/W,c.height/H);g.setTransform(sc,0,0,sc,(c.width-W*sc)/2,(c.height-H*sc)/2);g.globalAlpha=1;
  const entry=ease((t-.28)/1.15),exit=smooth((t-6.65)/1.4),visible=entry*(1-exit);
  const cx=550,cy=215;

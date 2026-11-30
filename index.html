@@ -323,30 +323,6 @@ function followPlaque(t,exit){
  followPoly([[tx,y+96],[tx+lineW,y+96],[tx+lineW-7,y+99],[tx,y+99]],rule);
  g.restore();
  g.save();g.globalAlpha*=footer;g.font='400 17px "Anton","Arial Narrow",Impact,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=2.4;g.strokeStyle='#110d0e';g.strokeText('Gracias por seguir a SoyFeniix',tx,y+122);g.fillStyle='#ead6c4';g.fillText('Gracias por seguir a SoyFeniix',tx,y+122);g.restore();
- // Phoenix-inspired ignition: flowing heat along the existing copper edge.
- // No emblem, bird, feather, or separate decorative silhouette.
- const fireIn=smooth((t-1.45)/.48);
- if(fireIn>0){
-  g.save();g.globalAlpha*=fireIn;
-  const left=x+10,right=x+w-16,base=y+h-9;
-  // Small overlapping, fluid tongues of flame, grounded in the lower copper edge.
-  for(let i=0;i<12;i++){
-   const cx=left+12+i*(right-left-24)/11;
-   const pulse=.5+.5*Math.sin(t*5.2+i*1.9);
-   const flicker=.5+.5*Math.sin(t*8.1+i*2.7);
-   const height=(4+11*pulse+4*flicker)*(.65+.35*Math.sin(Math.PI*(i+1)/13));
-   const sway=Math.sin(t*4.3+i)*4;
-   const fire=g.createLinearGradient(0,base,0,base-height);
-   fire.addColorStop(0,'#fff0bd');fire.addColorStop(.23,'#ffb444');fire.addColorStop(.57,'rgba(249,83,15,.84)');fire.addColorStop(1,'rgba(194,31,10,0)');
-   g.beginPath();g.moveTo(cx-10,base);g.bezierCurveTo(cx-8,base-height*.45,cx+sway+7,base-height*.65,cx+sway,base-height);
-   g.bezierCurveTo(cx+sway-4,base-height*.48,cx+12,base-height*.34,cx+10,base);g.closePath();g.fillStyle=fire;g.fill();
-  }
-  // The edge glows like heated metal, not an added logo.
-  const heat=g.createLinearGradient(left,0,right,0);
-  heat.addColorStop(0,'rgba(219,44,10,0)');heat.addColorStop(.2,'#f46c22');heat.addColorStop(.55,'#ffe3a1');heat.addColorStop(.82,'#ff9237');heat.addColorStop(1,'rgba(219,44,10,0)');
-  g.shadowColor='#ff721f';g.shadowBlur=7;g.fillStyle=heat;g.fillRect(left,base, right-left,1.8);
-  g.restore();
- }
  // Animated glint remains on the copper surface, not outside the character.
  const phase=(t*.44)%1,sx=x+20+(w-65)*phase;
  const gl=g.createLinearGradient(sx-18,0,sx+18,0);gl.addColorStop(0,'transparent');gl.addColorStop(.5,'#fff1d0');gl.addColorStop(1,'transparent');

@@ -91,7 +91,7 @@ function lettering(str,x,y,size,max,alpha,kind,t){
  let xx=-width/2+(width+80)*((t*.48)%1);let shine=g.createLinearGradient(xx-22,0,xx+22,0);shine.addColorStop(0,'transparent');shine.addColorStop(.5,'rgba(255,249,235,.43)');shine.addColorStop(1,'transparent');g.fillStyle=shine;g.fillText(str,0,0);
  g.restore();
 }
-// Bits V19: actual transparent image fragments converge and disperse.
+// Bits V20: actual transparent image fragments converge and disperse.
 let bitsTiles=null;
 const bitsElectricLayer=document.createElement('canvas');bitsElectricLayer.width=420;bitsElectricLayer.height=460;
 const beg=bitsElectricLayer.getContext('2d');
@@ -108,6 +108,36 @@ function getBitsTiles(){
  }
  if(tiles.length)bitsTiles=tiles;return tiles;
 }
+let electricContour=null;
+function getElectricContour(){
+ if(electricContour)return electricContour;
+ if(!brandAvatar.complete||!brandAvatar.naturalWidth)return [];
+ const w=420,h=460,d=pg.getImageData(0,0,w,h).data;
+ const inside=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&d[(y*w+x)*4+3]>100;
+ // Trace the actual outer alpha boundary, keeping the opaque side on the right.
+ const edges=new Map(),key=(x,y)=>y*(w+1)+x;
+ function add(x,y,X,Y){const k=key(x,y);if(!edges.has(k))edges.set(k,[]);edges.get(k).push({x,y,X,Y})}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(inside(x,y)){
+  if(!inside(x,y-1))add(x,y,x+1,y);
+  if(!inside(x+1,y))add(x+1,y,x+1,y+1);
+  if(!inside(x,y+1))add(x+1,y+1,x,y+1);
+  if(!inside(x-1,y))add(x,y+1,x,y);
+ }
+ let best=[];
+ for(const list of edges.values())for(const first of list){
+  if(first.used)continue;let e=first,path=[];
+  while(e&&!e.used){e.used=true;path.push([e.x,e.y]);const options=edges.get(key(e.X,e.Y))||[];const dx=e.X-e.x,dy=e.Y-e.y;const rank=n=>{const X=n.X-n.x,Y=n.Y-n.y;return X===-dy&&Y===dx?0:X===dx&&Y===dy?1:X===dy&&Y===-dx?2:3};e=options.filter(n=>!n.used).sort((a,b)=>rank(a)-rank(b))[0]}
+  if(path.length>best.length)best=path;
+ }
+ if(best.length<20)return [];
+ // Smooth pixel stair steps without losing the shape of the head, shoulders and torso.
+ const n=best.length;let path=best.map((_,i)=>{let x=0,y=0;for(let j=-4;j<=4;j++){const p=best[(i+j+n)%n];x+=p[0];y+=p[1]}return [x/9,y/9]});
+ let top=0;for(let i=1;i<n;i++)if(path[i][1]<path[top][1])top=i;path=path.slice(top).concat(path.slice(0,top));
+ const distances=[0];for(let i=1;i<=n;i++){const a=path[i-1],b=path[i%n];distances.push(distances[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}
+ const length=distances[n];if(length<20)return [];
+ electricContour={path,distances,length};return electricContour;
+}
+function electricPoint(c,d){d=((d%c.length)+c.length)%c.length;let lo=0,hi=c.path.length;while(hi-lo>1){const mid=(lo+hi)>>1;if(c.distances[mid]<=d)lo=mid;else hi=mid}const a=c.path[lo],b=c.path[hi%c.path.length],f=(d-c.distances[lo])/Math.max(.0001,c.distances[hi]-c.distances[lo]);return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
 function assembledBits(t,cx,cy){
  const tiles=getBitsTiles();if(!tiles.length)return;
  const solid=smooth((t-1.26)/.18)*(1-smooth((t-6.65)/.18));
@@ -133,19 +163,25 @@ function assembledBits(t,cx,cy){
  const electricAlpha=electricOpacity(t);
  if(electricAlpha>.005){
   beg.setTransform(1,0,0,1,0,0);beg.clearRect(0,0,420,460);beg.globalCompositeOperation='source-over';beg.lineCap='round';beg.lineJoin='round';
+  const contour=getElectricContour();
   const tick=Math.floor(t*15);
-  for(let k=0;k<6;k++){
-   const seed=tick*139+k*207;
-   const body=tiles.filter(p=>p.y>150&&p.y<435);const p=body[Math.floor(rand(seed+1)*body.length)];if(!p)continue;const nearby=body.filter(q=>{const d=Math.hypot(q.x-p.x,q.y-p.y);return d>=45&&d<=110&&Math.abs(q.y-p.y)>=25});const q=nearby[Math.floor(rand(seed+2)*nearby.length)];
-   if(!p||!q)continue;
-   const x=p.x+4,y=p.y+4,xx=q.x+4,yy=q.y+4,dx=xx-x,dy=yy-y,len=Math.hypot(dx,dy)||1;
-   if(len<40||len>315)continue;
-   const n=Math.max(5,Math.ceil(len/13));beg.beginPath();beg.moveTo(x,y);
-   for(let j=1;j<n;j++){const f=j/n,v=(rand(seed+j*19)-.5)*34;beg.lineTo(x+dx*f-dy/len*v,y+dy*f+dx/len*v)}beg.lineTo(xx,yy);
+  if(contour.length)for(let k=0;k<6;k++){
+   const seed=tick*139+k*207,spacing=contour.length/6;
+   const travel=(t-1.44)*contour.length/3.2+k*spacing;
+   const span=Math.min(100,spacing*.62),steps=Math.max(6,Math.ceil(span/8));
+   beg.beginPath();
+   for(let j=0;j<=steps;j++){
+    const d=travel+span*j/steps,p=electricPoint(contour,d),a=electricPoint(contour,d-4),b=electricPoint(contour,d+4);
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+    const jag=(j===0||j===steps)?0:(rand(seed+j*19)-.5)*12;
+    const offset=2+jag;
+    const x=p[0]-dy/len*offset,y=p[1]+dx/len*offset;
+    if(j===0)beg.moveTo(x,y);else beg.lineTo(x,y);
+   }
    beg.globalAlpha=.55+.4*rand(seed+8);beg.shadowColor='#ff711f';beg.shadowBlur=14;beg.strokeStyle='#ff641d';beg.lineWidth=7;beg.stroke();
    beg.shadowBlur=4;beg.strokeStyle='#ffad69';beg.lineWidth=3;beg.stroke();beg.shadowBlur=0;beg.strokeStyle='#fff9ed';beg.lineWidth=1.25;beg.stroke();
   }
-  beg.globalAlpha=1;beg.globalCompositeOperation='destination-in';beg.drawImage(portrait,0,0);beg.globalCompositeOperation='source-over';
+  beg.globalAlpha=1;beg.globalCompositeOperation='source-over';
   g.save();g.globalAlpha=electricAlpha;g.drawImage(bitsElectricLayer,cx-168,cy-184,336,368);g.restore();
  }
 }

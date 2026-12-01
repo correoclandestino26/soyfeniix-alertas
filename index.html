@@ -769,7 +769,7 @@ function raidFrame(now){
  g.save();g.globalAlpha*=raidEase((t-1.45)/.65);g.font='italic 13px Georgia, serif';g.fillStyle='#ffe0b3';g.fillText('Gracias por compartir tu comunidad',x,166);g.restore();
  g.restore();g.restore();
 }
-function startRaid(){raidTrack.preservesPitch=true;raidTrack.playbackRate=1.25;backgroundMusic.pause();phoenixAudio.pause();followAudio.pause();clearTimeout(phoenixTimer);raidTrack.pause();raidTrack.currentTime=0;raidTrack.volume=.10;if(!muted)raidTrack.play().catch(e=>console.warn('[Raid audio]',e));requestAnimationFrame(raidFrame);}
+function startRaid(){raidTrack.preservesPitch=true;raidTrack.playbackRate=1.18;backgroundMusic.pause();phoenixAudio.pause();followAudio.pause();clearTimeout(phoenixTimer);raidTrack.pause();raidTrack.currentTime=0;raidTrack.volume=.10;if(!muted)raidTrack.play().catch(e=>console.warn('[Raid audio]',e));requestAnimationFrame(raidFrame);}
 
 let bitsFrame=null,bitsReady=false,bitsPending=null,bitsTimer=0;
 function playNewBits(name,amount){

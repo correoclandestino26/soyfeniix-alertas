@@ -628,44 +628,25 @@ function followComposition(t){
  g.restore(); // portrait layer
 }
 function requestLegacyFrame(){if(!framePending){framePending=true;requestAnimationFrame(frame)}}
-// Follow-only combustion track, rendered to PCM WAV and played like the existing electrical MP3.
-let followFireAudio=null;
-function makeFollowFireWav(){
- const rate=24000,n=Math.ceil(rate*followDuration),a=new Float32Array(n);
- let seed=294731,low=0,mid=0,previous=0,fluct=0;
- const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const strength=t=>smooth((t-1.5)/.8)*(.73+.27*smooth((t-7.5)/.65))*(1-smooth((t-9.65)/1.2));
- for(let i=0;i<n;i++){
-  const t=i/rate,z=rand()*2-1;
-  low+=.028*(z-low);mid+=.20*(z-mid);fluct+=.002*(rand()-fluct);
-  a[i]=strength(t)*(.65*low+.33*(mid-low)+.115*(z-previous))*(.75+fluct*.5);previous=z;
- }
- let t=1.55;
- while(t<10.76){
-  t+=.014+rand()*(t>7.5?.045:.09);
-  const k=Math.floor(t*rate),d=.014+Math.pow(rand(),2)*.095,amp=(.19+rand()*.64)*strength(t),hz=250+rand()*1600;
-  let lp=0,p=0;
-  for(let j=0;j<Math.floor(d*rate)&&k+j<n;j++){
-   const z=rand()*2-1,u=j/rate;lp+=.24*(z-lp);p+=2*Math.PI*hz*(1-.5*u/d)/rate;
-   a[k+j]+=amp*Math.min(1,j/7)*Math.exp(-u/(d*.22))*(.66*(z-lp)+.24*lp+.10*Math.sin(p));
-  }
- }
- const b=new ArrayBuffer(44+n*2),v=new DataView(b);
- const str=(i,s)=>{for(let j=0;j<s.length;j++)v.setUint8(i+j,s.charCodeAt(j));};
- str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*2,true);
- for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(32767*Math.tanh(a[i]*2.7)),true);
- return b;
-}
+// Follow combustion: only the two recordings supplied by the user.
+const followFireTracks=[
+ {audio:new Audio('incendio-1.mp3'),level:.12},
+ {audio:new Audio('fuego-8.mp3'),level:.08}
+];
+for(const {audio} of followFireTracks){audio.preload='auto';audio.loop=true;audio.volume=0;}
 function startFollowFire(){
- if(!followFireAudio){
-  const url=URL.createObjectURL(new Blob([makeFollowFireWav()],{type:'audio/wav'}));
-  followFireAudio=new Audio(url);followFireAudio.preload='auto';
+ for(const {audio} of followFireTracks){
+  audio.pause();audio.currentTime=0;audio.volume=0;audio.muted=muted;
+  audio.play().catch(e=>console.warn('[SoyFeniix Follow fire]',e));
  }
- followFireAudio.currentTime=0;followFireAudio.volume=.85;followFireAudio.muted=muted;
- followFireAudio.play().catch(e=>console.warn('[SoyFeniix Follow fire]',e));
+}
+function syncFollowFire(t){
+ const rise=smooth((t-1.65)/.85),fade=1-smooth((t-9.35)/1.5);
+ const intensity=rise*fade*(.75+.25*smooth((t-7.55)/.85));
+ for(const {audio,level} of followFireTracks){audio.muted=muted;audio.volume=muted?0:level*intensity;}
 }
 function stopNewFollowAudio(){
- if(followFireAudio){followFireAudio.pause();followFireAudio.currentTime=0;}
+ for(const {audio} of followFireTracks){audio.pause();audio.currentTime=0;audio.volume=0;}
  if(newFollowElectric){newFollowElectric.pause();newFollowElectric.currentTime=0;}
  for(const node of followToneNodes){try{node.stop()}catch(_){}}
  followToneNodes=[];
@@ -698,7 +679,7 @@ function frame(now){
  const t=(now-start)/1000;
  if(t>=followDuration){stopNewFollowAudio();start=-1;testButtons.forEach(btn=>btn.disabled=false);drainAlerts();return;}
  if(newFollowElectric&&!newFollowElectric.paused){newFollowElectric.volume=muted?0:.34*(1-smooth((t-2.65)/.7));if(t>=3.35)newFollowElectric.pause();}
- if(followFireAudio)followFireAudio.muted=muted;
+ syncFollowFire(t);
  const s=Math.min(c.width/W,c.height/H);g.translate((c.width-W*s)/2,(c.height-H*s)/2);g.scale(s,s);
  followComposition(t);requestLegacyFrame();
 }

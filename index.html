@@ -361,13 +361,14 @@ function followType(str,x,y,size,max,kind,t){
  const width=g.measureText(str).width;
  // Heavy black keyline, warm ivory or copper face, and a restrained moving gloss.
  const warm=kind==='title',gr=g.createLinearGradient(0,y-fs*.5,0,y+fs*.5);
- const colors=warm?['#ffe9c0','#ffba71','#ef792b']:['#fffdf5','#f7ece0','#d8c6b5'];
- colors.forEach((col,i)=>gr.addColorStop(i*.5,col));
+ const colors=preview?(warm?['#fff9ce','#ffd36a','#f99b35','#ffdd83','#ba4d16']:['#ffffff','#f2f7ff','#b4c2d4','#ffffff','#8d9caf']):(warm?['#ffe9c0','#ffba71','#ef792b']:['#fffdf5','#f7ece0','#d8c6b5']);
+ colors.forEach((col,i)=>gr.addColorStop(preview?[0,.27,.55,.8,1][i]:i*.5,col));
  g.shadowColor='rgba(0,0,0,.82)';g.shadowBlur=6;g.shadowOffsetY=3;
  g.lineWidth=Math.max(2.5,fs*.13);g.strokeStyle='#110d0e';g.strokeText(str,x,y);g.shadowBlur=0;g.shadowOffsetY=0;
- g.fillStyle=gr;g.fillText(str,x,y);
+ if(preview){g.shadowColor=warm?'rgba(255,172,50,.55)':'rgba(207,226,255,.55)';g.shadowBlur=5;}
+ g.fillStyle=gr;g.fillText(str,x,y);g.shadowBlur=0;
  const cx=x-30+(width+60)*((t*.4)%1),shine=g.createLinearGradient(cx-22,0,cx+22,0);
- shine.addColorStop(0,'transparent');shine.addColorStop(.5,'rgba(255,255,255,.38)');shine.addColorStop(1,'transparent');
+ shine.addColorStop(0,'transparent');shine.addColorStop(.5,preview?'rgba(255,255,240,.80)':'rgba(255,255,255,.38)');shine.addColorStop(1,'transparent');
  g.fillStyle=shine;g.fillText(str,x,y);g.restore();return width;
 }
 
@@ -580,7 +581,7 @@ function followPlaque(t,exit){
  const rule=g.createLinearGradient(tx,0,tx+lineW,0);rule.addColorStop(0,'#f59146');rule.addColorStop(.6,'#ad4d24');rule.addColorStop(1,'transparent');
  followPoly([[tx,y+96],[tx+lineW,y+96],[tx+lineW-7,y+99],[tx,y+99]],rule);
  g.restore();
- g.save();g.globalAlpha*=footer;g.font='400 17px "Anton","Arial Narrow",Impact,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=2.4;g.strokeStyle='#110d0e';g.strokeText('Gracias por seguir a SoyFeniix',tx,y+122);g.fillStyle='#ead6c4';g.fillText('Gracias por seguir a SoyFeniix',tx,y+122);g.restore();
+ g.save();g.globalAlpha*=footer;g.font='400 17px "Anton","Arial Narrow",Impact,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=2.4;g.strokeStyle='#110d0e';g.strokeText('Gracias por seguir a SoyFeniix',tx,y+122);g.fillStyle=preview?metal(y+122,17,false):'#ead6c4';g.fillText('Gracias por seguir a SoyFeniix',tx,y+122);g.restore();
  // Animated glint remains on the copper surface, not outside the character.
  const phase=(t*.44)%1,sx=x+20+(w-65)*phase;
  const gl=g.createLinearGradient(sx-18,0,sx+18,0);gl.addColorStop(0,'transparent');gl.addColorStop(.5,'#fff1d0');gl.addColorStop(1,'transparent');
@@ -630,10 +631,10 @@ function followComposition(t){
 function requestLegacyFrame(){if(!framePending){framePending=true;requestAnimationFrame(frame)}}
 // Follow combustion: only the two recordings supplied by the user.
 const followGhostbusters=new Audio("ghostbusters.mp3");
-followGhostbusters.preload="auto";followGhostbusters.volume=.90;
+followGhostbusters.preload="auto";followGhostbusters.volume=.80;
 const followFireTracks=[
- {audio:new Audio('incendio-1.mp3'),level:preview?.15:.12},
- {audio:new Audio('fuego-8.mp3'),level:preview?.10:.08}
+ {audio:new Audio('incendio-1.mp3'),level:preview?.18:.12},
+ {audio:new Audio('fuego-8.mp3'),level:preview?.12:.08}
 ];
 for(const {audio} of followFireTracks){audio.preload='auto';audio.loop=true;audio.volume=0;}
 function startFollowFire(){
@@ -660,7 +661,7 @@ function newFollowSound(){
  if(!newFollowElectric){newFollowElectric=new Audio(followAudio.src);newFollowElectric.preload='auto';}
  newFollowElectric.volume=.34;newFollowElectric.play().catch(()=>{});
  try{startFollowFire()}catch(e){console.warn('[SoyFeniix Follow fire]',e);}
- if(preview){followGhostbusters.currentTime=0;followGhostbusters.volume=.90;followGhostbusters.muted=muted;followGhostbusters.play().catch(e=>console.warn('[SoyFeniix Follow music]',e));}
+ if(preview){followGhostbusters.currentTime=0;followGhostbusters.volume=.80;followGhostbusters.muted=muted;followGhostbusters.play().catch(e=>console.warn('[SoyFeniix Follow music]',e));}
  // Original three-note metallic activation cue, separate from all other alert audio.
  try{
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;

@@ -731,16 +731,49 @@ void main(){
  float liquid=mix(smoothstep(2.75,3.85,clock)*(1.0-smoothstep(7.75,8.5,clock)),smoothstep(1.21,1.91,clock),revised);
  vec2 drift=vec2(sin(p.y*0.038+clock*3.1)+0.55*sin(p.x*0.028+p.y*0.021-clock*2.5),sin(p.x*0.035-clock*2.8)+0.55*sin(p.y*0.048+clock*2.0));
  vec2 shift=d/max(radius,1.0)*pulse+drift*liquid*3.7;
- // RAID water exit: irregular rivulets stretch and slide down the whole composition.
- float drain=0.0; // Preview exit is now rendered as independently dripping patches in Canvas2D.
- float stream=0.60*sin(p.x*0.048)+0.27*sin(p.x*0.091+1.7)+0.13*sin(p.x*0.157+0.6);
- float travel=drain*(0.30+0.70*drain)*(700.0+100.0*stream);
- float stretch=1.0+sin(drain*3.14159265)*(0.50+0.26*stream);
+ // Continuous liquid surface: no independent strips, tiles or rigid pieces.
  vec2 sampleP=p+shift;
- sampleP.x+=sin(p.y*0.034+p.x*0.029+clock*3.5)*sin(drain*3.14159265)*7.0;
- sampleP.y=70.0+(sampleP.y-70.0-travel)/stretch;
+ float opacity=1.0;
+ if(revised>0.5){
+  if(clock<1.0){
+   // Incoming compact liquid mass expands on impact, overshoots and sticks.
+   float approach=smoothstep(0.0,0.24,clock);
+   float spread=smoothstep(0.24,0.96,clock);
+   float hit=sin(spread*3.14159265);
+   vec2 center=vec2(548.0,174.0);
+   vec2 rel=sampleP-center;
+   float sx=mix(0.12,0.50,approach)+0.50*spread+0.38*hit;
+   float sy=mix(0.10,0.56,approach)+0.44*spread-0.17*hit;
+   float angle=atan(rel.y,rel.x+0.0001);
+   float lobes=1.0+(1.0-spread)*(0.17*sin(angle*7.0+0.8)+0.10*sin(angle*11.0-0.5));
+   sampleP=center+rel/(vec2(sx,sy)*lobes);
+   sampleP.y-=12.0*hit*sin(sampleP.x*0.045);
+   opacity=smoothstep(0.0,0.10,clock);
+  }
+  if(clock>6.35){
+   // Gravity continuously deforms the liquid film, with faster paths
+   // around fluid channels and slowly moving residue between them.
+   float q=clamp((clock-6.35)/2.15,0.0,1.0);
+   float x=p.x;
+   float f=0.52*sin(x*0.041+0.38*sin(p.y*0.019))+0.30*sin(x*0.079-0.24*sin(p.y*0.027)+1.4)+0.18*sin(x*0.137+0.7);
+   float channel=pow(clamp(0.5+0.5*f,0.0,1.0),1.7);
+   float run=smoothstep(0.0,0.76,q+0.16*channel);
+   run*=smoothstep(0.0,0.13,q);
+   float anchor=42.0;
+   float stretch=1.0+run*(0.15+2.8*channel);
+   float fall=run*run*(12.0+330.0*channel)+590.0*smoothstep(0.74,1.0,q);
+   // Pull sideways into rounded rivulets, with spatially continuous bends.
+   sampleP.x+=run*(12.0+20.0*channel)*sin(x*0.079+p.y*0.012)*smoothstep(45.0,360.0,p.y);
+   sampleP.y=anchor+(sampleP.y-anchor-fall)/stretch;
+   // The film progressively drains from its top, leaving irregular wet trails.
+   float clearLine=35.0+q*q*(265.0+75.0*sin(x*0.033+0.7)+40.0*sin(x*0.087));
+   float wet=smoothstep(clearLine-13.0,clearLine+9.0,sampleP.y);
+   opacity=mix(1.0,wet,smoothstep(0.10,0.65,q));
+   opacity*=1.0-smoothstep(0.93,1.0,q);
+  }
+ }
  if(sampleP.x<0.0||sampleP.x>=1100.0||sampleP.y<0.0||sampleP.y>=560.0){gl_FragColor=vec4(0.0);return;}
- vec4 pixel=texture2D(image,vec2(sampleP.x/1100.0,1.0-sampleP.y/560.0));
+ vec4 pixel=texture2D(image,vec2(sampleP.x/1100.0,1.0-sampleP.y/560.0))*opacity;
  pixel.rgb=clamp(pixel.rgb+vec3(crest*pixel.a),vec3(0.0),vec3(pixel.a));gl_FragColor=pixel;
 }`;
   function shader(type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh;}
@@ -758,17 +791,33 @@ function raidWaterCPU(t){
  const w=550,h=280;if(raidWaterFallback.width!==w||raidWaterFallback.height!==h){raidWaterFallback.width=w;raidWaterFallback.height=h;}
  const f=raidWaterFallback.getContext('2d',{willReadFrequently:true});f.clearRect(0,0,w,h);f.drawImage(raidWaterInput,0,0,w,h);
  const src=f.getImageData(0,0,w,h).data,out=f.createImageData(w,h),dst=out.data;
- const age=t-(preview?.24:1.48),liquid=preview?raidEase((t-1.21)/.70):raidEase((t-2.75)/1.1)*(1-raidEase((t-7.75)/.75)),drain=0,drip=0;
- const travelByX=new Float32Array(w),stretchByX=new Float32Array(w);
- for(let x=0;x<w;x++){const px=x*2,stream=.60*Math.sin(px*.048)+.27*Math.sin(px*.091+1.7)+.13*Math.sin(px*.157+.6);travelByX[x]=drain*(.30+.70*drain)*(700+100*stream);stretchByX[x]=1+drip*(.50+.26*stream);}
+ const age=t-(preview?.24:1.48),liquid=preview?raidEase((t-1.21)/.70):raidEase((t-2.75)/1.1)*(1-raidEase((t-7.75)/.75));
+ const S=(a,b,x)=>raidEase((x-a)/(b-a)),clamp=x=>Math.max(0,Math.min(1,x));
+ const incoming=preview&&t<1,draining=preview&&t>6.35;
+ const approach=S(0,.24,t),spread=S(.24,.96,t),hit=Math.sin(spread*Math.PI),q=clamp((t-6.35)/2.15);
+ const sxScale=.12+.38*approach+.50*spread+.38*hit,syScale=.10+.46*approach+.44*spread-.17*hit;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const px=x*2,py=y*2,dx=px-548,dy=py-174,rad=Math.hypot(dx,dy);let pulse=0,crest=0;
   for(let j=0;j<3;j++){const a=age-j*.19;if(a<=0||a>=2.15)continue;const q=rad-210*a;if(Math.abs(q)>65)continue;const z=q/23,env=Math.exp(-z*z)*raidEase(a/.12)*(1-raidEase((a-1.35)/.8));pulse+=Math.sin(q*.205)*env*(11-j*2);crest+=Math.cos(q*.205)*env*(.12-j*.024);}
-  const sx=Math.round((px+dx/Math.max(rad,1)*pulse+liquid*3.7*(Math.sin(py*.038+t*3.1)+.55*Math.sin(px*.028+py*.021-t*2.5))+Math.sin(py*.034+px*.029+t*3.5)*drip*7)/2);
-  const sampleY=py+dy/Math.max(rad,1)*pulse+liquid*3.7*(Math.sin(px*.035-t*2.8)+.55*Math.sin(py*.048+t*2));
-  const sy=Math.round((70+(sampleY-70-travelByX[x])/stretchByX[x])/2);
+  let xx=px+dx/Math.max(rad,1)*pulse+liquid*3.7*(Math.sin(py*.038+t*3.1)+.55*Math.sin(px*.028+py*.021-t*2.5));
+  let yy=py+dy/Math.max(rad,1)*pulse+liquid*3.7*(Math.sin(px*.035-t*2.8)+.55*Math.sin(py*.048+t*2)),opacity=1;
+  if(incoming){
+   const rx=xx-548,ry=yy-174,angle=Math.atan2(ry,rx+.0001),lobes=1+(1-spread)*(.17*Math.sin(angle*7+.8)+.10*Math.sin(angle*11-.5));
+   xx=548+rx/(sxScale*lobes);yy=174+ry/(syScale*lobes)-12*hit*Math.sin(xx*.045);opacity=S(0,.10,t);
+  }
+  if(draining){
+   const flow=.52*Math.sin(px*.041+.38*Math.sin(py*.019))+.30*Math.sin(px*.079-.24*Math.sin(py*.027)+1.4)+.18*Math.sin(px*.137+.7);
+   const channel=Math.pow(clamp(.5+.5*flow),1.7),run=S(0,.76,q+.16*channel)*S(0,.13,q);
+   const stretch=1+run*(.15+2.8*channel),fall=run*run*(12+330*channel)+590*S(.74,1,q);
+   xx+=run*(12+20*channel)*Math.sin(px*.079+py*.012)*S(45,360,py);
+   yy=42+(yy-42-fall)/stretch;
+   const line=35+q*q*(265+75*Math.sin(px*.033+.7)+40*Math.sin(px*.087));
+   opacity=(1-S(.10,.65,q)*(1-S(line-13,line+9,yy)))*(1-S(.93,1,q));
+  }
+  const sx=Math.round(xx/2),sy=Math.round(yy/2);
   if(sx<0||sx>=w||sy<0||sy>=h)continue;
-  const a=(sy*w+sx)*4,b=(y*w+x)*4;dst[b]=src[a]+crest*255;dst[b+1]=src[a+1]+crest*255;dst[b+2]=src[a+2]+crest*255;dst[b+3]=src[a+3];
+  const a=(sy*w+sx)*4,b=(y*w+x)*4;dst[b]=src[a]+crest*255;dst[b+1]=src[a+1]+crest*255;dst[b+2]=src[a+2]+crest*255;dst[b+3]=src[a+3]*opacity;
+
  }
  f.putImageData(out,0,0);return raidWaterFallback;
 }
@@ -786,75 +835,6 @@ function raidWaterDrop(t){
  }
  g.restore();
 }
-// Preview-only viscous paint effect. Each patch retains its own position, then
-// narrows, elongates and releases separate falling drops with staggered timing.
-const raidViscousCanvas=document.createElement('canvas');
-function raidViscous(source,t,w,h){
- if(t>=1.20&&t<6.55)return source;
- if(raidViscousCanvas.width!==w||raidViscousCanvas.height!==h){raidViscousCanvas.width=w;raidViscousCanvas.height=h;}
- const v=raidViscousCanvas.getContext('2d');v.setTransform(w/1100,0,0,h/560,0,0);v.clearRect(0,0,1100,560);
- const seed=n=>{const z=Math.sin(n*127.1+311.7)*43758.5453;return z-Math.floor(z);};
- const clamp=n=>Math.max(0,Math.min(1,n));
- if(t<1.20){
-  if(t<.12)return raidViscousCanvas;
-  const p=raidEase((t-.12)/.86),impact=raidEase((t-.12)/.23),cx=548,cy=174;
-  const rx=12+400*p,ry=10+220*p;
-  // Fast uneven impact fingers, settling into a broad wet smear.
-  v.save();v.beginPath();
-  for(let i=0;i<=144;i++){const a=i*Math.PI*2/144;
-   const lobe=.13*Math.sin(a*7+.8)+.10*Math.sin(a*13-1.1)+.055*Math.cos(a*23+.3);
-   const r=1+lobe*(1-.82*p);
-   const x=cx+Math.cos(a)*rx*r,y=cy+Math.sin(a)*ry*r+16*p*Math.max(0,Math.sin(a));
-   if(i===0)v.moveTo(x,y);else v.lineTo(x,y);
-  }
-  v.closePath();
-  for(let i=0;i<19;i++){
-   const a=i*Math.PI*2/19+seed(i+24)*.22,life=raidEase((t-.18-seed(i+9)*.12)/.39);
-   const x=cx+Math.cos(a)*(rx*(1.04+seed(i+5)*.25))*life;
-   const y=cy+Math.sin(a)*(ry*(1.05+seed(i+31)*.22))*life+28*life*life;
-   const size=(3+seed(i+43)*11)*impact*(1-.45*p);
-   v.moveTo(x+size,y);v.ellipse(x,y,size,size*(1.05+.7*life),a+Math.PI/2,0,Math.PI*2);
-  }
-  v.clip();v.translate(cx,cy);const squash=1+.13*Math.sin(impact*Math.PI);v.scale(squash,1/squash);v.translate(-cx,-cy);v.drawImage(source,0,0,1100,560);v.restore();
-  return raidViscousCanvas;
- }
- const top=18,bottom=390,sh=bottom-top;
- // Irregular contiguous strips: start at different times, leave stationary islands
- // between moving rivulets, and shrink sideways as gravity draws them downward.
- let x=0,i=0;
- while(x<1100){
-  const bw=Math.min(1100-x,12+seed(i+11)*30),center=x+bw/2;
-  const delay=.77*seed(i+77),duration=.75+.28*seed(i+105);
-  const p=clamp((t-6.55-delay)/duration),e=p*p,stretch=1+Math.sin(p*Math.PI)*(.85+seed(i+111)*.65);
-  const dy=e*(490+seed(i+47)*170),narrow=1-.90*raidEase((p-.12)/.75),dw=bw*narrow;
-  const sway=Math.sin(p*Math.PI)*(seed(i+50)-.5)*18;
-  if(p<1){
-   v.save();v.beginPath();
-   const left=center+sway-dw/2,right=center+sway+dw/2,y0=top+dy,y1=y0+sh*stretch;
-   // Round, tapered wet ends and slightly curving edges, not rectangular tiles.
-   if(p===0){v.rect(x-.3,0,bw+.6,560);}
-   else{const tip=Math.min(26,dw*(.35+1.1*p)),bend=Math.sin(p*Math.PI)*dw*.27;
-    v.moveTo(left,y0);v.bezierCurveTo(left-bend,y0+sh*.25,left+bend,y1-tip,left+dw*.25,y1-tip);
-    v.quadraticCurveTo(center+sway,y1+tip*.35,right-dw*.20,y1-tip);
-    v.bezierCurveTo(right-bend,y1-sh*.30,right+bend,y0+sh*.22,right,y0);
-    v.quadraticCurveTo(center+sway,y0-tip*.45,left,y0);v.closePath();
-   }
-   v.clip();v.drawImage(source,x*w/1100,top*h/560,bw*w/1100,sh*h/560,center+sway-dw/2,y0,dw,sh*stretch);v.restore();
-   // Detached drops use the actual composition as their color/texture, sampled
-   // near its lower edge. A second bead releases later and falls faster.
-   for(let j=0;j<2;j++){
-    const release=.22+j*.22+seed(i+13+j)*.13,q=clamp((p-release)/(1-release));if(q<=0||q>=1)continue;
-    const rw=(2.4+seed(i*3+j+54)*5)*(1-.28*q),rh=rw*(1.6+2.1*q);
-    const dx=center+sway+(seed(i+j+3)-.5)*bw*.7,yy=240+seed(i+7)*55+q*q*(370+seed(i+70)*110);
-    v.save();v.beginPath();v.ellipse(dx,yy,rw,rh,.06*Math.sin(i),0,Math.PI*2);v.clip();
-    const sx=Math.max(0,Math.min(1099-rw*2,center-rw)),sy=150+seed(i+j+93)*100;
-    v.drawImage(source,sx*w/1100,sy*h/560,rw*2*w/1100,rh*2*h/560,dx-rw,yy-rh,rw*2,rh*2);v.restore();
-   }
-  }
-  x+=bw;i++;
- }
- return raidViscousCanvas;
-}
 function raidWaterRender(t,s){
  if(!preview&&t<.92)return;
  if(preview||t>=1.48){
@@ -870,7 +850,6 @@ function raidWaterRender(t,s){
    }catch(e){console.warn('[Raid water render]',e);}
   }
   if(!result)result=raidWaterCPU(t);
-  if(preview)result=raidViscous(result,t,w,h);
   g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.drawImage(result,x,y,1100*s,560*s);g.restore();
  }
  if(!preview)raidWaterDrop(t);

@@ -11,7 +11,7 @@ let start=-1,who='',amount=0,raf=0,ac=null,voices=[],queue=[];
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},ease=x=>1-Math.pow(1-clamp(x),3);
 function resize(){const d=Math.min(devicePixelRatio||1,2);c.width=Math.round(innerWidth*d);c.height=Math.round(innerHeight*d)}window.addEventListener('resize',resize);resize();
 const bitsNewMusic=preview||q.has('testmusic');
-const bitsMusicLevel=bitsNewMusic?.08:.12;
+const bitsMusicLevel=bitsNewMusic?.10:.12;
 const bitsMusic=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/'+(bitsNewMusic?'jayce_y_los_guerrero.mp3':'gta-san-andreas-1-2.mp3'));
 bitsMusic.preload='auto';bitsMusic.volume=bitsMusicLevel;
 const bitsNotification=new Audio('https://correoclandestino26.github.io/soyfeniix-alertas/gta-v-notification.mp3');bitsNotification.preload='auto';bitsNotification.loop=true;bitsNotification.volume=.10;

@@ -629,6 +629,8 @@ function followComposition(t){
 }
 function requestLegacyFrame(){if(!framePending){framePending=true;requestAnimationFrame(frame)}}
 // Follow combustion: only the two recordings supplied by the user.
+const followGhostbusters=new Audio("ghostbusters.mp3");
+followGhostbusters.preload="auto";followGhostbusters.volume=1;
 const followFireTracks=[
  {audio:new Audio('incendio-1.mp3'),level:.12},
  {audio:new Audio('fuego-8.mp3'),level:.08}
@@ -646,6 +648,7 @@ function syncFollowFire(t){
  for(const {audio,level} of followFireTracks){audio.muted=muted;audio.volume=muted?0:level*intensity;}
 }
 function stopNewFollowAudio(){
+ followGhostbusters.pause();followGhostbusters.currentTime=0;
  for(const {audio} of followFireTracks){audio.pause();audio.currentTime=0;audio.volume=0;}
  if(newFollowElectric){newFollowElectric.pause();newFollowElectric.currentTime=0;}
  for(const node of followToneNodes){try{node.stop()}catch(_){}}
@@ -657,6 +660,7 @@ function newFollowSound(){
  if(!newFollowElectric){newFollowElectric=new Audio(followAudio.src);newFollowElectric.preload='auto';}
  newFollowElectric.volume=.34;newFollowElectric.play().catch(()=>{});
  try{startFollowFire()}catch(e){console.warn('[SoyFeniix Follow fire]',e);}
+ if(preview){followGhostbusters.currentTime=0;followGhostbusters.volume=1;followGhostbusters.muted=muted;followGhostbusters.play().catch(e=>console.warn('[SoyFeniix Follow music]',e));}
  // Original three-note metallic activation cue, separate from all other alert audio.
  try{
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
@@ -679,6 +683,7 @@ function frame(now){
  const t=(now-start)/1000;
  if(t>=followDuration){stopNewFollowAudio();start=-1;testButtons.forEach(btn=>btn.disabled=false);drainAlerts();return;}
  if(newFollowElectric&&!newFollowElectric.paused){newFollowElectric.volume=muted?0:.34*(1-smooth((t-2.65)/.7));if(t>=3.35)newFollowElectric.pause();}
+ followGhostbusters.muted=muted;
  syncFollowFire(t);
  const s=Math.min(c.width/W,c.height/H);g.translate((c.width-W*s)/2,(c.height-H*s)/2);g.scale(s,s);
  followComposition(t);requestLegacyFrame();

@@ -250,6 +250,78 @@ function followTraceMask(data,w,h){
  if(best.length<8)return null;
  return {loop:best,minX,minY,maxX,maxY};
 }
+
+/* Follow-only portrait particles: real fragments of the approved front-facing artwork.
+   Prepare once; the stable, assembled portrait is drawn from its original full-resolution image. */
+function followAvatarTiles(data,w,h,scale,x,y){
+ const tiles=[],step=6;
+ for(let sy=0;sy<h;sy+=step)for(let sx=0;sx<w;sx+=step){
+  const sw=Math.min(step,w-sx),sh=Math.min(step,h-sy);
+  let alpha=0,red=0,green=0,blue=0;
+  for(let j=0;j<sh;j++)for(let i=0;i<sw;i++){
+   const k=((sy+j)*w+sx+i)*4,a=data[k+3]/255;
+   alpha+=a;red+=data[k]*a;green+=data[k+1]*a;blue+=data[k+2]*a;
+  }
+  if(alpha<.7)continue;
+  const seed=sx*163+sy*37+2981,angle=r(seed+1)*Math.PI*2,rad=35+110*r(seed+2);
+  const xx=x+(sx+sw*.5)*scale,yy=y+(sy+sh*.5)*scale;
+  // Entry comes from a soft, loose swarm; exit is lifted by heat from the burning plaque.
+  const inX=Math.cos(angle)*rad+(r(seed+3)-.5)*65,inY=Math.sin(angle)*rad*.75-22;
+  const outX=(r(seed+4)-.43)*150,outY=-36-r(seed+5)*145;
+  const inDelay=r(seed+6)*.28,outDelay=r(seed+7)*.37;
+  const color='rgb('+Math.round(red/alpha)+','+Math.round(green/alpha)+','+Math.round(blue/alpha)+')';
+  tiles.push({sx,sy,sw,sh,x:xx,y:yy,w:sw*scale,h:sh*scale,inX,inY,outX,outY,inDelay,outDelay,seed,color,coverage:alpha/(sw*sh)});
+ }
+ return {tiles,w,h};
+}
+function followAvatarParticles(t,breath,geo){
+ const {tiles,w,h}=geo.particles;
+ const entryEnd=1.18,exitStart=9.02,exitEnd=10.64;
+ // The intact original is kept exactly as-is between the two particle transitions.
+ if(t>=entryEnd&&t<=exitStart){
+  g.drawImage(raidHero,geo.x,geo.y+breath,geo.w,geo.h);return;
+ }
+ if(t<0||t>=exitEnd)return;
+ const leaving=t>exitStart,age=leaving?t-exitStart:t;
+ const nativeW=raidHero.naturalWidth/w,nativeH=raidHero.naturalHeight/h;
+ // A short full-image blend removes tile seams just before assembly finishes.
+ const whole=leaving?1-smooth(age/.20):smooth((t-.91)/.27);
+ if(whole>0){g.save();g.globalAlpha*=whole;g.drawImage(raidHero,geo.x,geo.y+breath,geo.w,geo.h);g.restore();}
+ const particleAlpha=1-whole;
+ if(particleAlpha<=.001)return;
+ g.save();
+ const base=g.globalAlpha;
+ for(const p of tiles){
+  let u,dx,dy,opacity,size,rotation;
+  if(leaving){
+   const travel=cl((age-p.outDelay)/1.15);u=travel;
+   const motion=smooth(u);
+   dx=p.outX*motion+Math.sin(u*7+p.seed)*motion*8;
+   dy=p.outY*motion+u*u*18;
+   opacity=(1-smooth((u-.38)/.62))*smooth(age/.12);
+   size=1-.62*u;rotation=(r(p.seed+10)-.5)*3.4*u;
+  }else{
+   u=ease((age-p.inDelay)/(.86-p.inDelay*.32));
+   const travel=1-u;
+   dx=p.inX*travel+Math.sin(u*6+p.seed)*travel*8;
+   dy=p.inY*travel;
+   opacity=smooth((age-p.inDelay)/.16);
+   size=.43+.57*u;rotation=(r(p.seed+10)-.5)*2.5*travel;
+  }
+  const alpha=base*particleAlpha*opacity;if(alpha<.012)continue;
+  const px=p.x+dx,py=p.y+dy+breath;
+  g.save();g.globalAlpha=alpha;g.translate(px,py);g.rotate(rotation);
+  // Actual pixels from the original avatar, including its transparent edge.
+  g.drawImage(raidHero,p.sx*nativeW,p.sy*nativeH,p.sw*nativeW,p.sh*nativeH,-p.w*size/2,-p.h*size/2,p.w*size,p.h*size);
+  // A sparse point of warm/blue energy accompanies moving fragments; never covers the stable portrait.
+  if(p.seed%7===0&&p.coverage>.45){
+   const q=leaving?Math.sin(Math.PI*u):Math.sin(Math.PI*u)*.7;
+   if(q>.08){g.globalAlpha=alpha*q*.85;g.fillStyle=p.seed%2?'#ffd29a':'#96dcff';g.fillRect(-.65,-.65,1.3,1.3);}
+  }
+  g.restore();
+ }
+ g.restore();
+}
 function prepareFollowGeometry(){
  if(followGeometry)return true;
  // Raid and Bits use the same approved front-facing asset. Reuse it without editing either alert.
@@ -257,14 +329,15 @@ function prepareFollowGeometry(){
  const h=360,w=Math.max(1,Math.round(art.naturalWidth*h/art.naturalHeight));
  const mask=document.createElement('canvas');mask.width=w;mask.height=h;
  const mg=mask.getContext('2d',{willReadFrequently:true});mg.drawImage(art,0,0,w,h);
- const traced=followTraceMask(mg.getImageData(0,0,w,h).data,w,h);if(!traced)return false;
+ const maskData=mg.getImageData(0,0,w,h).data;
+ const traced=followTraceMask(maskData,w,h);if(!traced)return false;
  const {loop,minX,minY,maxX,maxY}=traced,scale=374/(maxY-minY);
  const x=254-minX*scale,y=92-minY*scale;
  // Smooth pixel stair-steps, retaining the actual silhouette; use the same transform for the artwork.
  const route=loop.map((p,i)=>{const a=loop[(i+loop.length-1)%loop.length],b=loop[(i+1)%loop.length];return [x+(a[0]+p[0]*2+b[0])*.25*scale,y+(a[1]+p[1]*2+b[1])*.25*scale];});
  route.push(route[0]);const dist=[0];
  for(let i=1;i<route.length;i++)dist.push(dist[i-1]+Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]));
- followGeometry={route,dist,perimeter:dist[dist.length-1],x,y,w:w*scale,h:h*scale,right:x+maxX*scale};
+ followGeometry={route,dist,perimeter:dist[dist.length-1],x,y,w:w*scale,h:h*scale,right:x+maxX*scale,particles:followAvatarTiles(maskData,w,h,scale,x,y)};
  return true;
 }
 function followPoint(d,breath){
@@ -490,7 +563,9 @@ function followComposition(t){
  g.save();g.globalAlpha*=exit;g.translate(shift,0);
  glow((254+geo.right)*.5,265,153,'#2c9fff29',entry);
  glow((254+geo.right)*.5,374,110,'#ff742824',entry);
- g.save();g.globalAlpha*=entry;g.drawImage(raidHero,geo.x,geo.y+breath,geo.w,geo.h);g.restore();
+ followAvatarParticles(t,breath,geo);
+ // The existing contour tracks the avatar while it is present, then fades with the dispersing fragments.
+ g.save();g.globalAlpha*=smooth((t-.30)/.70)*(1-smooth((t-9.12)/1.05));
  const reveal=ease(t/.96);
  if(reveal>0&&t<1.8){
   const p=[];for(let d=0;d<=geo.perimeter*reveal;d+=3)p.push(followPoint(d,breath));
@@ -515,7 +590,8 @@ function followComposition(t){
   const color=i%2?'#9ce4ff':'#ffd09a';glow(px,py,4+2*r(i+11),color,alpha*.5);
   g.save();g.globalAlpha*=alpha;g.fillStyle=color;g.beginPath();g.arc(px,py,.65+r(i+32)*.85,0,Math.PI*2);g.fill();g.restore();
  }
- g.restore();
+ g.restore(); // contour layer
+ g.restore(); // portrait layer
 }
 function requestLegacyFrame(){if(!framePending){framePending=true;requestAnimationFrame(frame)}}
 function stopNewFollowAudio(){

@@ -717,17 +717,17 @@ function raidWaterSetup(){
 varying vec2 uv;uniform sampler2D image;uniform float clock;uniform float revised;
 void main(){
  vec2 p=vec2(uv.x,1.0-uv.y)*vec2(1100.0,560.0),d=p-vec2(548.0,174.0);
- float radius=length(d),age=clock-1.48,pulse=0.0,crest=0.0;
+ float radius=length(d),age=clock-mix(1.48,0.24,revised),pulse=0.0,crest=0.0;
  if(age>0.0){for(int i=0;i<3;i++){
   float a=age-float(i)*0.19,q=radius-210.0*a,z=q/23.0;
   float env=exp(-z*z)*smoothstep(0.0,0.12,a)*(1.0-smoothstep(1.35,2.15,a));
   pulse+=sin(q*0.205)*env*(11.0-float(i)*2.0);crest+=cos(q*0.205)*env*(0.12-float(i)*0.024);
  }}
- float liquid=mix(smoothstep(2.75,3.85,clock)*(1.0-smoothstep(7.75,8.5,clock)),smoothstep(2.45,3.15,clock),revised);
+ float liquid=mix(smoothstep(2.75,3.85,clock)*(1.0-smoothstep(7.75,8.5,clock)),smoothstep(1.21,1.91,clock),revised);
  vec2 drift=vec2(sin(p.y*0.038+clock*3.1)+0.55*sin(p.x*0.028+p.y*0.021-clock*2.5),sin(p.x*0.035-clock*2.8)+0.55*sin(p.y*0.048+clock*2.0));
  vec2 shift=d/max(radius,1.0)*pulse+drift*liquid*3.7;
  // RAID water exit: irregular rivulets stretch and slide down the whole composition.
- float drain=smoothstep(7.25,8.5,clock)*revised;
+ float drain=0.0; // Preview exit is now rendered as independently dripping patches in Canvas2D.
  float stream=0.60*sin(p.x*0.048)+0.27*sin(p.x*0.091+1.7)+0.13*sin(p.x*0.157+0.6);
  float travel=drain*(0.30+0.70*drain)*(700.0+100.0*stream);
  float stretch=1.0+sin(drain*3.14159265)*(0.50+0.26*stream);
@@ -753,7 +753,7 @@ function raidWaterCPU(t){
  const w=550,h=280;if(raidWaterFallback.width!==w||raidWaterFallback.height!==h){raidWaterFallback.width=w;raidWaterFallback.height=h;}
  const f=raidWaterFallback.getContext('2d',{willReadFrequently:true});f.clearRect(0,0,w,h);f.drawImage(raidWaterInput,0,0,w,h);
  const src=f.getImageData(0,0,w,h).data,out=f.createImageData(w,h),dst=out.data;
- const age=t-1.48,liquid=preview?raidEase((t-2.45)/.70):raidEase((t-2.75)/1.1)*(1-raidEase((t-7.75)/.75)),drain=preview?raidEase((t-7.25)/1.25):0,drip=Math.sin(drain*Math.PI);
+ const age=t-(preview?.24:1.48),liquid=preview?raidEase((t-1.21)/.70):raidEase((t-2.75)/1.1)*(1-raidEase((t-7.75)/.75)),drain=0,drip=0;
  const travelByX=new Float32Array(w),stretchByX=new Float32Array(w);
  for(let x=0;x<w;x++){const px=x*2,stream=.60*Math.sin(px*.048)+.27*Math.sin(px*.091+1.7)+.13*Math.sin(px*.157+.6);travelByX[x]=drain*(.30+.70*drain)*(700+100*stream);stretchByX[x]=1+drip*(.50+.26*stream);}
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -781,9 +781,78 @@ function raidWaterDrop(t){
  }
  g.restore();
 }
+// Preview-only viscous paint effect. Each patch retains its own position, then
+// narrows, elongates and releases separate falling drops with staggered timing.
+const raidViscousCanvas=document.createElement('canvas');
+function raidViscous(source,t,w,h){
+ if(t>=1.20&&t<6.55)return source;
+ if(raidViscousCanvas.width!==w||raidViscousCanvas.height!==h){raidViscousCanvas.width=w;raidViscousCanvas.height=h;}
+ const v=raidViscousCanvas.getContext('2d');v.setTransform(w/1100,0,0,h/560,0,0);v.clearRect(0,0,1100,560);
+ const seed=n=>{const z=Math.sin(n*127.1+311.7)*43758.5453;return z-Math.floor(z);};
+ const clamp=n=>Math.max(0,Math.min(1,n));
+ if(t<1.20){
+  if(t<.12)return raidViscousCanvas;
+  const p=raidEase((t-.12)/.86),impact=raidEase((t-.12)/.23),cx=548,cy=174;
+  const rx=12+400*p,ry=10+220*p;
+  // Fast uneven impact fingers, settling into a broad wet smear.
+  v.save();v.beginPath();
+  for(let i=0;i<=144;i++){const a=i*Math.PI*2/144;
+   const lobe=.13*Math.sin(a*7+.8)+.10*Math.sin(a*13-1.1)+.055*Math.cos(a*23+.3);
+   const r=1+lobe*(1-.82*p);
+   const x=cx+Math.cos(a)*rx*r,y=cy+Math.sin(a)*ry*r+16*p*Math.max(0,Math.sin(a));
+   if(i===0)v.moveTo(x,y);else v.lineTo(x,y);
+  }
+  v.closePath();
+  for(let i=0;i<19;i++){
+   const a=i*Math.PI*2/19+seed(i+24)*.22,life=raidEase((t-.18-seed(i+9)*.12)/.39);
+   const x=cx+Math.cos(a)*(rx*(1.04+seed(i+5)*.25))*life;
+   const y=cy+Math.sin(a)*(ry*(1.05+seed(i+31)*.22))*life+28*life*life;
+   const size=(3+seed(i+43)*11)*impact*(1-.45*p);
+   v.moveTo(x+size,y);v.ellipse(x,y,size,size*(1.05+.7*life),a+Math.PI/2,0,Math.PI*2);
+  }
+  v.clip();v.translate(cx,cy);const squash=1+.13*Math.sin(impact*Math.PI);v.scale(squash,1/squash);v.translate(-cx,-cy);v.drawImage(source,0,0,1100,560);v.restore();
+  return raidViscousCanvas;
+ }
+ const top=18,bottom=390,sh=bottom-top;
+ // Irregular contiguous strips: start at different times, leave stationary islands
+ // between moving rivulets, and shrink sideways as gravity draws them downward.
+ let x=0,i=0;
+ while(x<1100){
+  const bw=Math.min(1100-x,12+seed(i+11)*30),center=x+bw/2;
+  const delay=.77*seed(i+77),duration=.75+.28*seed(i+105);
+  const p=clamp((t-6.55-delay)/duration),e=p*p,stretch=1+Math.sin(p*Math.PI)*(.85+seed(i+111)*.65);
+  const dy=e*(490+seed(i+47)*170),narrow=1-.90*raidEase((p-.12)/.75),dw=bw*narrow;
+  const sway=Math.sin(p*Math.PI)*(seed(i+50)-.5)*18;
+  if(p<1){
+   v.save();v.beginPath();
+   const left=center+sway-dw/2,right=center+sway+dw/2,y0=top+dy,y1=y0+sh*stretch;
+   // Round, tapered wet ends and slightly curving edges, not rectangular tiles.
+   if(p===0){v.rect(x-.3,0,bw+.6,560);}
+   else{const tip=Math.min(26,dw*(.35+1.1*p)),bend=Math.sin(p*Math.PI)*dw*.27;
+    v.moveTo(left,y0);v.bezierCurveTo(left-bend,y0+sh*.25,left+bend,y1-tip,left+dw*.25,y1-tip);
+    v.quadraticCurveTo(center+sway,y1+tip*.35,right-dw*.20,y1-tip);
+    v.bezierCurveTo(right-bend,y1-sh*.30,right+bend,y0+sh*.22,right,y0);
+    v.quadraticCurveTo(center+sway,y0-tip*.45,left,y0);v.closePath();
+   }
+   v.clip();v.drawImage(source,x*w/1100,top*h/560,bw*w/1100,sh*h/560,center+sway-dw/2,y0,dw,sh*stretch);v.restore();
+   // Detached drops use the actual composition as their color/texture, sampled
+   // near its lower edge. A second bead releases later and falls faster.
+   for(let j=0;j<2;j++){
+    const release=.22+j*.22+seed(i+13+j)*.13,q=clamp((p-release)/(1-release));if(q<=0||q>=1)continue;
+    const rw=(2.4+seed(i*3+j+54)*5)*(1-.28*q),rh=rw*(1.6+2.1*q);
+    const dx=center+sway+(seed(i+j+3)-.5)*bw*.7,yy=240+seed(i+7)*55+q*q*(370+seed(i+70)*110);
+    v.save();v.beginPath();v.ellipse(dx,yy,rw,rh,.06*Math.sin(i),0,Math.PI*2);v.clip();
+    const sx=Math.max(0,Math.min(1099-rw*2,center-rw)),sy=150+seed(i+j+93)*100;
+    v.drawImage(source,sx*w/1100,sy*h/560,rw*2*w/1100,rh*2*h/560,dx-rw,yy-rh,rw*2,rh*2);v.restore();
+   }
+  }
+  x+=bw;i++;
+ }
+ return raidViscousCanvas;
+}
 function raidWaterRender(t,s){
- if(t<.92)return;
- if(t>=1.48){
+ if(!preview&&t<.92)return;
+ if(preview||t>=1.48){
   const w=Math.max(1,Math.round(1100*Math.min(1.6,s))),h=Math.max(1,Math.round(560*Math.min(1.6,s)));
   if(raidWaterInput.width!==w||raidWaterInput.height!==h){raidWaterInput.width=w;raidWaterInput.height=h;}
   const x=(c.width-1100*s)/2,y=(c.height-560*s)/2,input=raidWaterInput.getContext('2d');
@@ -796,9 +865,10 @@ function raidWaterRender(t,s){
    }catch(e){console.warn('[Raid water render]',e);}
   }
   if(!result)result=raidWaterCPU(t);
+  if(preview)result=raidViscous(result,t,w,h);
   g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.drawImage(result,x,y,1100*s,560*s);g.restore();
  }
- raidWaterDrop(t);
+ if(!preview)raidWaterDrop(t);
 }
 function raidFrame(now){
  if(start<0||alertType!=='raid')return;
@@ -807,7 +877,7 @@ function raidFrame(now){
  if(t>=T){raidTrack.pause();raidTrack.currentTime=0;start=-1;testButtons.forEach(btn=>btn.disabled=false);return}
  requestAnimationFrame(raidFrame);raidTrack.volume=muted?0:.15*(1-raidEase((t-7.2)/1.3));
  const s=Math.min(c.width/1100,c.height/560);g.translate((c.width-1100*s)/2,(c.height-560*s)/2);g.scale(s,s);
- const intro=raidEase(t/.8),out=preview?1:1-raidEase((t-7.25)/1.25),reveal=raidEase((t-.35)/.85);
+ const intro=preview?1:raidEase(t/.8),out=preview?1:1-raidEase((t-7.25)/1.25),reveal=preview?1:raidEase((t-.35)/.85);
  g.save();g.translate(550-230,90+(1-intro)*22);g.globalAlpha=intro*out;
  // One shared baseline and a softly vanishing local background, no secondary artwork.
  const bg=g.createLinearGradient(65,0,460,0);bg.addColorStop(0,'transparent');bg.addColorStop(.26,'rgba(15,12,18,.91)');bg.addColorStop(.86,'rgba(15,12,18,.88)');bg.addColorStop(1,'transparent');g.fillStyle=bg;g.fillRect(65,49,395,132);
@@ -827,7 +897,7 @@ function raidFrame(now){
  g.save();g.globalAlpha*=reveal;g.textAlign='left';g.textBaseline='middle';const x=167;
  // Staggered cinematic lettering, molten metallic gradients and moving highlights.
  function raidTitle(str,y,size,weight,delay,limit,silver=false){
-   const p=raidEase((t-delay)/.65);if(p<=0)return;
+   const p=preview?1:raidEase((t-delay)/.65);if(p<=0)return;
    g.save();g.globalAlpha*=p;g.translate(x+(1-p)*24,y+(1-p)*9);
    let fs=size;do{g.font=weight+' '+fs+'px Georgia, serif';if(g.measureText(str).width<=limit)break;fs--}while(fs>11);
    const w=g.measureText(str).width,shine=(t*0.65)%1.7-.35;
@@ -859,9 +929,9 @@ function raidFrame(now){
  g.restore();
  raidTitle('NUEVA RAID',65,22,'bold',.25,260);
  raidTitle(username,100,34,'bold',.65,270,true);
- const line=raidEase((t-.95)/.7);g.save();g.globalAlpha*=line;const beam=g.createLinearGradient(x,0,x+260,0);beam.addColorStop(0,'#ff7c23');beam.addColorStop(.5,'#fff3b1');beam.addColorStop(1,'rgba(255,121,30,0)');g.fillStyle=beam;g.shadowColor='#ff741c';g.shadowBlur=8;g.fillRect(x,121,260*line,2);g.restore();
+ const line=preview?1:raidEase((t-.95)/.7);g.save();g.globalAlpha*=line;const beam=g.createLinearGradient(x,0,x+260,0);beam.addColorStop(0,'#ff7c23');beam.addColorStop(.5,'#fff3b1');beam.addColorStop(1,'rgba(255,121,30,0)');g.fillStyle=beam;g.shadowColor='#ff741c';g.shadowBlur=8;g.fillRect(x,121,260*line,2);g.restore();
  raidTitle(bitAmount===null?'Tu comunidad está aquí':bitAmount+(bitAmount===1?' espectador':' espectadores'),142,19,'bold',1.05,270);
- g.save();g.globalAlpha*=raidEase((t-1.45)/.65);g.font='italic 13px Georgia, serif';g.fillStyle='#ffe0b3';g.fillText('Gracias por compartir tu comunidad',x,166);g.restore();
+ g.save();g.globalAlpha*=preview?1:raidEase((t-1.45)/.65);g.font='italic 13px Georgia, serif';g.fillStyle='#ffe0b3';g.fillText('Gracias por compartir tu comunidad',x,166);g.restore();
  g.restore();g.restore();
  raidWaterRender(t,s);
 }

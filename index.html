@@ -631,10 +631,10 @@ function followComposition(t){
 function requestLegacyFrame(){if(!framePending){framePending=true;requestAnimationFrame(frame)}}
 // Follow combustion: only the two recordings supplied by the user.
 const followGhostbusters=new Audio("ghostbusters.mp3");
-followGhostbusters.preload="auto";followGhostbusters.volume=.80;
+followGhostbusters.preload="auto";followGhostbusters.volume=.60;
 const followFireTracks=[
- {audio:new Audio('incendio-1.mp3'),level:preview?.18:.12},
- {audio:new Audio('fuego-8.mp3'),level:preview?.12:.08}
+ {audio:new Audio('incendio-1.mp3'),level:preview?.30:.12},
+ {audio:new Audio('fuego-8.mp3'),level:preview?.20:.08}
 ];
 for(const {audio} of followFireTracks){audio.preload='auto';audio.loop=true;audio.volume=0;}
 function startFollowFire(){
@@ -661,7 +661,7 @@ function newFollowSound(){
  if(!newFollowElectric){newFollowElectric=new Audio(followAudio.src);newFollowElectric.preload='auto';}
  newFollowElectric.volume=.34;newFollowElectric.play().catch(()=>{});
  try{startFollowFire()}catch(e){console.warn('[SoyFeniix Follow fire]',e);}
- if(preview){followGhostbusters.currentTime=0;followGhostbusters.volume=.80;followGhostbusters.muted=muted;followGhostbusters.play().catch(e=>console.warn('[SoyFeniix Follow music]',e));}
+ if(preview){followGhostbusters.currentTime=0;followGhostbusters.volume=.60;followGhostbusters.muted=muted;followGhostbusters.play().catch(e=>console.warn('[SoyFeniix Follow music]',e));}
  // Original three-note metallic activation cue, separate from all other alert audio.
  try{
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;

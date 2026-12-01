@@ -718,12 +718,16 @@ function raidWaterSetup(){
  try{
   const gl=raidWaterOutput.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)return null;
   const vs='attribute vec2 a;varying vec2 uv;void main(){uv=(a+1.0)*0.5;gl_Position=vec4(a,0.0,1.0);}';
-  const fs=`precision mediump float;
+  const fs=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 varying vec2 uv;uniform sampler2D image;uniform float clock;uniform float revised;
 void main(){
  vec2 p=vec2(uv.x,1.0-uv.y)*vec2(1100.0,560.0),d=p-vec2(548.0,174.0);
  float radius=length(d),age=clock-mix(1.48,0.24,revised),pulse=0.0,crest=0.0;
- if(age>0.0){for(int i=0;i<3;i++){
+ if(age>0.0&&age<2.53){for(int i=0;i<3;i++){
   float a=age-float(i)*0.19,q=radius-210.0*a,z=q/23.0;
   float env=exp(-z*z)*smoothstep(0.0,0.12,a)*(1.0-smoothstep(1.35,2.15,a));
   pulse+=sin(q*0.205)*env*(11.0-float(i)*2.0);crest+=cos(q*0.205)*env*(0.12-float(i)*0.024);
@@ -760,7 +764,7 @@ void main(){
    float run=smoothstep(0.0,0.76,q+0.16*channel);
    run*=smoothstep(0.0,0.13,q);
    float anchor=42.0;
-   float stretch=1.0+run*(0.15+2.8*channel);
+   float stretch=1.0+run*(0.15+2.2*channel);
    float fall=run*run*(12.0+330.0*channel)+590.0*smoothstep(0.74,1.0,q);
    // Pull sideways into rounded rivulets, with spatially continuous bends.
    sampleP.x+=run*(12.0+20.0*channel)*sin(x*0.079+p.y*0.012)*smoothstep(45.0,360.0,p.y);
@@ -784,7 +788,7 @@ void main(){
   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.uniform1i(gl.getUniformLocation(program,'image'),0);gl.disable(gl.BLEND);
-  raidWaterLocations={program,tex,clock:gl.getUniformLocation(program,'clock'),revised:gl.getUniformLocation(program,'revised')};raidWaterGL=gl;return gl;
+  raidWaterLocations={program,tex,clock:gl.getUniformLocation(program,'clock'),revised:gl.getUniformLocation(program,'revised'),width:0,height:0};raidWaterGL=gl;return gl;
  }catch(e){console.warn('[Raid water]',e);return null;}
 }
 function raidWaterCPU(t){
@@ -797,8 +801,8 @@ function raidWaterCPU(t){
  const approach=S(0,.24,t),spread=S(.24,.96,t),hit=Math.sin(spread*Math.PI),q=clamp((t-6.35)/2.15);
  const sxScale=.12+.38*approach+.50*spread+.38*hit,syScale=.10+.46*approach+.44*spread-.17*hit;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const px=x*2,py=y*2,dx=px-548,dy=py-174,rad=Math.hypot(dx,dy);let pulse=0,crest=0;
-  for(let j=0;j<3;j++){const a=age-j*.19;if(a<=0||a>=2.15)continue;const q=rad-210*a;if(Math.abs(q)>65)continue;const z=q/23,env=Math.exp(-z*z)*raidEase(a/.12)*(1-raidEase((a-1.35)/.8));pulse+=Math.sin(q*.205)*env*(11-j*2);crest+=Math.cos(q*.205)*env*(.12-j*.024);}
+  const px=x*2,py=y*2,dx=px-548,dy=py-174,rad=age>0&&age<2.53?Math.max(Math.hypot(dx,dy),1):1;let pulse=0,crest=0;
+  if(age>0&&age<2.53)for(let j=0;j<3;j++){const a=age-j*.19;if(a<=0||a>=2.15)continue;const q=rad-210*a;if(Math.abs(q)>65)continue;const z=q/23,env=Math.exp(-z*z)*raidEase(a/.12)*(1-raidEase((a-1.35)/.8));pulse+=Math.sin(q*.205)*env*(11-j*2);crest+=Math.cos(q*.205)*env*(.12-j*.024);}
   let xx=px+dx/Math.max(rad,1)*pulse+liquid*3.7*(Math.sin(py*.038+t*3.1)+.55*Math.sin(px*.028+py*.021-t*2.5));
   let yy=py+dy/Math.max(rad,1)*pulse+liquid*3.7*(Math.sin(px*.035-t*2.8)+.55*Math.sin(py*.048+t*2)),opacity=1;
   if(incoming){
@@ -808,15 +812,31 @@ function raidWaterCPU(t){
   if(draining){
    const flow=.52*Math.sin(px*.041+.38*Math.sin(py*.019))+.30*Math.sin(px*.079-.24*Math.sin(py*.027)+1.4)+.18*Math.sin(px*.137+.7);
    const channel=Math.pow(clamp(.5+.5*flow),1.7),run=S(0,.76,q+.16*channel)*S(0,.13,q);
-   const stretch=1+run*(.15+2.8*channel),fall=run*run*(12+330*channel)+590*S(.74,1,q);
+   const stretch=1+run*(.15+2.2*channel),fall=run*run*(12+330*channel)+590*S(.74,1,q);
    xx+=run*(12+20*channel)*Math.sin(px*.079+py*.012)*S(45,360,py);
    yy=42+(yy-42-fall)/stretch;
    const line=35+q*q*(265+75*Math.sin(px*.033+.7)+40*Math.sin(px*.087));
    opacity=(1-S(.10,.65,q)*(1-S(line-13,line+9,yy)))*(1-S(.93,1,q));
   }
-  const sx=Math.round(xx/2),sy=Math.round(yy/2);
-  if(sx<0||sx>=w||sy<0||sy>=h)continue;
-  const a=(sy*w+sx)*4,b=(y*w+x)*4;dst[b]=src[a]+crest*255;dst[b+1]=src[a+1]+crest*255;dst[b+2]=src[a+2]+crest*255;dst[b+3]=src[a+3]*opacity;
+  const b=(y*w+x)*4;
+  if(draining){
+   // Bilinear interpolation with alpha weighting, avoiding enlarged square pixels
+   // and dark fringes, while retaining the same low-cost CPU fallback resolution.
+   const fx=xx/2,fy=yy/2;if(fx<0||fx>=w||fy<0||fy>=h)continue;
+   const x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1);
+   const u=fx-x0,v=fy-y0,i00=(y0*w+x0)*4,i10=(y0*w+x1)*4,i01=(y1*w+x0)*4,i11=(y1*w+x1)*4;
+   const a00=(1-u)*(1-v)*src[i00+3],a10=u*(1-v)*src[i10+3],a01=(1-u)*v*src[i01+3],a11=u*v*src[i11+3],a=a00+a10+a01+a11;
+   if(a<=0.001)continue;
+   const k=1/a;
+   dst[b]=(src[i00]*a00+src[i10]*a10+src[i01]*a01+src[i11]*a11)*k;
+   dst[b+1]=(src[i00+1]*a00+src[i10+1]*a10+src[i01+1]*a01+src[i11+1]*a11)*k;
+   dst[b+2]=(src[i00+2]*a00+src[i10+2]*a10+src[i01+2]*a01+src[i11+2]*a11)*k;
+   dst[b+3]=a*opacity;
+  }else{
+   const sx=Math.round(xx/2),sy=Math.round(yy/2);
+   if(sx<0||sx>=w||sy<0||sy>=h)continue;
+   const a=(sy*w+sx)*4;dst[b]=src[a]+crest*255;dst[b+1]=src[a+1]+crest*255;dst[b+2]=src[a+2]+crest*255;dst[b+3]=src[a+3]*opacity;
+  }
 
  }
  f.putImageData(out,0,0);return raidWaterFallback;
@@ -846,11 +866,15 @@ function raidWaterRender(t,s){
   if(gl&&!gl.isContextLost()){
    try{if(raidWaterOutput.width!==w||raidWaterOutput.height!==h){raidWaterOutput.width=w;raidWaterOutput.height=h;}
     gl.viewport(0,0,w,h);gl.useProgram(raidWaterLocations.program);gl.bindTexture(gl.TEXTURE_2D,raidWaterLocations.tex);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,raidWaterInput);gl.uniform1f(raidWaterLocations.clock,t);gl.uniform1f(raidWaterLocations.revised,preview?1:0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);result=raidWaterOutput;
+    if(raidWaterLocations.width!==w||raidWaterLocations.height!==h){
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,raidWaterInput);
+     raidWaterLocations.width=w;raidWaterLocations.height=h;
+    }else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,raidWaterInput);
+    gl.uniform1f(raidWaterLocations.clock,t);gl.uniform1f(raidWaterLocations.revised,preview?1:0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);result=raidWaterOutput;
    }catch(e){console.warn('[Raid water render]',e);}
   }
   if(!result)result=raidWaterCPU(t);
-  g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.drawImage(result,x,y,1100*s,560*s);g.restore();
+  g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=true;g.imageSmoothingQuality="medium";g.drawImage(result,x,y,1100*s,560*s);g.restore();
  }
  if(!preview)raidWaterDrop(t);
 }
